@@ -1,0 +1,33 @@
+# Local development: docker compose up --build
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: dawayein, POSTGRES_PASSWORD: dawayein, POSTGRES_DB: dawayein }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "dawayein"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+  api:
+    build: ./backend
+    env_file: ./backend/.env.example
+    environment:
+      DAWAYEIN_DATABASE_URL: postgresql+psycopg://dawayein:dawayein@db:5432/dawayein
+      DAWAYEIN_REDIS_URL: redis://redis:6379/0
+      DAWAYEIN_STORAGE_LOCAL_DIR: /data/uploads
+    volumes: [uploads:/data/uploads]
+    ports: ["8000:8000"]
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_started } }
+  worker:
+    build: ./backend
+    command: celery -A app.worker worker -B --loglevel=info
+    env_file: ./backend/.env.example
+    environment:
+      DAWAYEIN_DATABASE_URL: postgresql+psycopg://dawayein:dawayein@db:5432/dawayein
+      DAWAYEIN_REDIS_URL: redis://redis:6379/0
+    depends_on: [api]
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["scan"]
+volumes: { pgdata: {}, uploads: {} }

@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Dawayein",
+    "slug": "dawayein",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "dawayein",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "splash": { "image": "./assets/icon.png", "resizeMode": "contain", "backgroundColor": "#0F7B5F" },
+    "android": {
+      "package": "in.dawayein.owner",
+      "versionCode": 1,
+      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#0F7B5F" },
+      "permissions": ["CAMERA", "POST_NOTIFICATIONS"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+    },
+    "plugins": [
+      ["expo-camera", { "cameraPermission": "Dawayein uses the camera to scan medicine barcodes and take the pharmacist photo." }],
+      ["expo-image-picker", { "photosPermission": "Choose a pharmacist photo or pharmacy logo." }],
+      ["expo-notifications", { "color": "#0F7B5F" }],
+      "expo-secure-store"
+    ],
+    "extra": {
+      "apiBase": "https://api.dawayein.in",
+      "eas": { "projectId": "REPLACE_WITH_EAS_PROJECT_ID" }
+    }
+  }
+}

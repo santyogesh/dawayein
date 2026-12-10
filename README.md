@@ -1,0 +1,64 @@
+# Dawayein (दवाएँ)
+
+Multi-tenant SaaS for retail medical stores in Uttar Pradesh. Every pharmacy gets:
+
+- a public page (`dawayein.in/<slug>`) showing its drug licence, registered pharmacist, premises and a **weekly-published medicine stock list**
+- a permanent counter QR code
+- an Android app and web dashboard to manage it all
+
+> ⚠️ **Not legal advice and not a compliance guarantee.** The UP FSDA requirements built into this platform are taken from *news reports*
+> of circular FSDA/OC/2026-27/3208. They have not been checked against the original order. See [docs/compliance/UP-FSDA-findings.md](docs/compliance/UP-FSDA-findings.md).
+> All regulatory rules are configurable (`/admin/regulatory`), so they can be corrected once the circular is verified.
+
+| Folder | What |
+|---|---|
+| `backend/` | FastAPI · SQLAlchemy 2 · Alembic · Postgres · Redis/Celery. 26 integration tests |
+| `public-web/` | Public pharmacy SPA (React · Vite · TS · Tailwind · TanStack Query) |
+| `admin-web/` | Owner dashboard + platform super-admin |
+| `android/` | Owner app (Expo / React Native), with APK and Play build scripts |
+| `database/` | `schema.sql` (generated from migrations) |
+| `infrastructure/` | Deployment guide, backup script |
+| `docs/` | Architecture, ER diagram, API (OpenAPI), compliance research |
+| `scripts/` | `export-demo-data.sh` |
+
+## Quick start (local)
+
+```bash
+docker compose up -d db redis
+cd backend && pip install -r requirements-dev.txt
+alembic upgrade head
+python -m app.seed_demo --publish      # demo tenant "Sant Medical" + platform admin
+uvicorn app.main:app --reload          # http://localhost:8000/docs
+pytest -q                              # needs DB "dawayein_test"
+
+cd ../public-web && npm i && npm run dev   # http://localhost:5173/sant-medical
+cd ../admin-web  && npm i && npm run dev   # http://localhost:5174  (login 9000000001; OTP shown in dev)
+cd ../android    && npm i && npx expo start
+```
+
+Or run everything with `docker compose up --build` (API + worker + Postgres + Redis).
+
+## Demo tenant
+
+| | |
+|---|---|
+| Pharmacy | **Sant Medical**, Atrauli, Aligarh, Uttar Pradesh 202280 |
+| Licence holder | Yogesh Sant |
+| Licence no. | `DEMO-UP-ALG-20B/21B-xxxxx` (randomly generated, **not a real licence**) |
+| Pharmacist | "Demo Pharmacist", `UPPC-DEMO-00000` (placeholder, replace with the real pharmacist) |
+| Phone | 9000000001 (placeholder) |
+| Stock | 40 common medicines with indicative MRPs. Some are low or out of stock |
+| Owner login | 9000000001 · Admin login: 9000000000 |
+
+The demo page shows a "DEMO PAGE" banner. Before going live, replace the licence number, pharmacist details, photo and phone with the real ones. Then turn off `is_demo` in the `pharmacies` table.
+
+`npm run build:demo` in `public-web/` builds a single self-contained HTML file of the public page from the exported snapshot (`scripts/export-demo-data.sh`).
+
+## Key design rules
+
+- Operational inventory and published inventory are separate tables. The public API reads only immutable snapshots, and a DB trigger blocks any edits to them.
+- Publishing needs the owner's explicit confirmation. It is idempotent, audited, and rejected if the stock changed after the preview.
+- A reminder never counts as an update. The public page shows *current / due / overdue / never* and never presents stale stock as fresh.
+- Tenant isolation is enforced in the backend for every query, and the tests cover it.
+
+More detail is in [docs/architecture.md](docs/architecture.md) and [infrastructure/DEPLOY.md](infrastructure/DEPLOY.md).
