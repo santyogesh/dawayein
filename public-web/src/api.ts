@@ -32,7 +32,7 @@ export type PublicPharmacy = {
     verification_status: string
   }[]
   prices_shown?: string[]
-  theme?: { primary: string; accent: string | null; header_style: 'solid' | 'gradient'; banner_text: string | null } | null
+  theme?: { template: string } | null  // the design is applied by the server-rendered pages
   stock: { last_published_at: string | null; version: number | null; item_count: number; available_count: number; freshness: Freshness }
   disclaimer: string
 }

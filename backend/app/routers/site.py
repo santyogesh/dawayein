@@ -1,11 +1,12 @@
 """Server-rendered public website for each pharmacy (multi-page, no JavaScript needed).
 
   /{slug}             Mandatory disclosure: licence, licence holder, premises, pharmacists, stock status
-  /{slug}/stock       Weekly published stock list (search, filter, paging; ?v=N for an older list)
+  /{slug}/stock       Published stock list (search, filter, paging; ?v=N for an older list)
   /{slug}/stock.csv   The same list as CSV
-  /{slug}/updates     Every weekly stock publication with its date
-  /{slug}/counter     Printable counter display with the website address and QR code
-  /{slug}/qr.svg|png  Permanent QR code for the page
+  /{slug}/qr.svg|png  Permanent QR code for the page (owners print the counter poster from the dashboard)
+
+The look comes from the pharmacy's website template (app/site_templates.py): classic for everyone,
+any of ten for Premium. ?preview=<template> shows a page in another template, for the dashboard picker.
 
 Each pharmacy gets real, crawlable URLs that work without login, which is what the reported
 UP FSDA rule asks for. Reads only published snapshots and approved profile fields, like the public API.
@@ -26,6 +27,7 @@ from ..freshness import freshness
 from ..models import Pharmacist, Pharmacy, PharmacyLicence, PublishedInventory, StockPublication, Tenant
 from ..regulatory import current_config, merged_with_defaults, public_price_fields
 from ..services import plans
+from .. import site_templates
 from ..schemas import RESERVED_SLUGS, SLUG_RE
 from ..services import qr
 from ..services.publishing import latest_publication
@@ -59,7 +61,7 @@ class NotFound(Exception):
     pass
 
 
-def _ctx(db: Session, slug: str) -> dict:
+def _ctx(db: Session, slug: str, preview: str | None = None) -> dict:
     slug = slug.lower()
     if not SLUG_RE.match(slug) or slug in RESERVED_SLUGS:
         raise NotFound
@@ -81,8 +83,21 @@ def _ctx(db: Session, slug: str) -> dict:
             "base": f"/{t.slug}", "src": cfg["source"],
             "price_fields": pf, "show_ptr": "ptr" in pf, "show_ptc": bool(pf & {"ptc", "mrp"}),
             "show_mrp": "mrp" in pf,
-            # Premium plan: the pharmacy's own colours and banner line (validated hex colours, see ThemeIn)
-            "theme": ph.theme if ph.theme and plans.features(db, t.id)["custom_theme"] else None}
+            "tpl": site_templates.get(preview or site_templates.chosen_id(
+                ph.theme, plans.features(db, t.id)["custom_theme"])),
+            "preview": preview or "", "pq": f"?preview={preview}" if preview else ""}
+
+
+def _preview(value: str | None) -> str | None:
+    return value if value in site_templates.TEMPLATES else None
+
+
+def _headers(preview: str | None) -> dict:
+    # Previews are framed by the dashboard on the same site and must not be cached or indexed.
+    if preview:
+        return {"Cache-Control": "no-store", "X-Frame-Options": "SAMEORIGIN",
+                "Content-Security-Policy": "frame-ancestors 'self'", "X-Robots-Tag": "noindex"}
+    return CACHE
 
 
 def _not_found(request: Request) -> HTMLResponse:
@@ -111,13 +126,16 @@ def sitemap(db: Session = Depends(get_db)):
 
 
 @router.get("/{slug}", response_class=HTMLResponse)
-def disclosure(slug: str, request: Request, db: Session = Depends(get_db)):
+def disclosure(slug: str, request: Request, preview: str | None = Query(None, max_length=30),
+               db: Session = Depends(get_db)):
+    preview = _preview(preview)
     try:
-        c = _ctx(db, slug)
+        c = _ctx(db, slug, preview)
     except NotFound:
         return _not_found(request)
     c["img"] = _img
-    return templates.TemplateResponse(request, "site/disclosure.html", {**c, "active": "home"}, headers=CACHE)
+    return templates.TemplateResponse(request, "site/disclosure.html", {**c, "active": "home"},
+                                      headers=_headers(preview))
 
 
 def _stock_query(pub: StockPublication, q: str | None, availability: str | None):
@@ -146,9 +164,11 @@ def _publication(db: Session, c: dict, v: int | None) -> StockPublication | None
 @router.get("/{slug}/stock", response_class=HTMLResponse)
 def stock(slug: str, request: Request, q: str | None = Query(None, max_length=80),
           availability: str | None = Query(None, max_length=20), page: int = Query(1, ge=1, le=10000),
-          v: int | None = Query(None, ge=1), db: Session = Depends(get_db)):
+          v: int | None = Query(None, ge=1), preview: str | None = Query(None, max_length=30),
+          db: Session = Depends(get_db)):
+    preview = _preview(preview)
     try:
-        c = _ctx(db, slug)
+        c = _ctx(db, slug, preview)
     except NotFound:
         return _not_found(request)
     pub = _publication(db, c, v)
@@ -163,7 +183,7 @@ def stock(slug: str, request: Request, q: str | None = Query(None, max_length=80
     return templates.TemplateResponse(request, "site/stock.html", {
         **c, "active": "stock", "view_pub": pub, "is_latest": pub is not None and c["pub"] is not None
         and pub.id == c["pub"].id, "rows": rows, "total": total, "page": page, "pages": pages,
-        "q": q or "", "availability": availability or "", "v": v}, headers=CACHE)
+        "q": q or "", "availability": availability or "", "v": v}, headers=_headers(preview))
 
 
 @router.get("/{slug}/stock.csv")
@@ -190,30 +210,6 @@ def stock_csv(slug: str, request: Request, v: int | None = Query(None, ge=1), db
                                                          for k in price_cols])
     return Response(buf.getvalue(), media_type="text/csv; charset=utf-8", headers={
         **CACHE, "Content-Disposition": f'attachment; filename="{c["t"].slug}-stock-v{pub.version}.csv"'})
-
-
-@router.get("/{slug}/updates", response_class=HTMLResponse)
-def updates(slug: str, request: Request, db: Session = Depends(get_db)):
-    try:
-        c = _ctx(db, slug)
-    except NotFound:
-        return _not_found(request)
-    pubs = db.scalars(select(StockPublication).where(StockPublication.tenant_id == c["t"].id)
-                      .order_by(StockPublication.version.desc()).limit(200)).all()
-    return templates.TemplateResponse(request, "site/updates.html", {**c, "active": "updates", "pubs": pubs},
-                                      headers=CACHE)
-
-
-@router.get("/{slug}/counter", response_class=HTMLResponse)
-def counter(slug: str, request: Request, db: Session = Depends(get_db)):
-    try:
-        c = _ctx(db, slug)
-    except NotFound:
-        return _not_found(request)
-    svg = qr.svg(c["url"]).decode()
-    svg = svg[svg.index("<svg"):]  # drop the XML prolog so it can be inlined
-    return templates.TemplateResponse(request, "site/counter.html", {**c, "active": "counter", "qr_svg": svg},
-                                      headers=CACHE)
 
 
 @router.get("/{slug}/qr.{fmt}")

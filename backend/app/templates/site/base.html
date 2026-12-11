@@ -3,22 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="{{ theme.primary if theme else '#0F7B5F' }}">
+<meta name="theme-color" content="{{ tpl.theme_color }}">
+{% if preview %}<meta name="robots" content="noindex">{% endif %}
 <title>{% block title %}{{ ph.name }}{% endblock %} | {{ ph.name }}{% if ph.locality %}, {{ ph.locality }}{% endif %}</title>
-<meta name="description" content="{{ ph.name }}: drug licence, registered pharmacist and weekly medicine stock list. {{ ph.address_line or '' }}">
+<meta name="description" content="{{ ph.name }}: drug licence, registered pharmacist and medicine stock list. {{ ph.address_line or '' }}">
 <link rel="canonical" href="{{ url }}{% block canon %}{% endblock %}">
 <style>
-:root{--g:#0F7B5F;--gd:#0a5a45;--b:#e5e7eb;--m:#4b5563}
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;color:#111827;background:#f9fafb}
+:root{--g:#0F7B5F;--gd:#0a5a45;--b:#e5e7eb;--m:#4b5563;--bg:#f9fafb;--card:#fff;--tx:#111827;--th:#f3f4f6;--hbg:var(--g);--htx:#fff;--tabon:var(--bg);--r:12px;--btntx:#fff;--inp:#fff;
+--font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;--hfont:var(--font)}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 var(--font);color:var(--tx);background:var(--bg)}h1,h2{font-family:var(--hfont)}
 a{color:var(--gd)}.wrap{max-width:860px;margin:0 auto;padding:0 16px}
 .demo{background:#fef3c7;color:#78350f;text-align:center;padding:8px;font-weight:600;font-size:14px}
-header{background:var(--g);color:#fff;padding:20px 0 0}header h1{margin:0;font-size:26px;line-height:1.2}
+header{background:var(--hbg);color:var(--htx);padding:20px 0 0}header h1{margin:0;font-size:26px;line-height:1.2}
 header p{margin:4px 0 0;opacity:.9;font-size:15px}
 nav.tabs{display:flex;gap:4px;margin-top:16px;overflow-x:auto}
-nav.tabs a{color:#fff;text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;white-space:nowrap;font-weight:600;font-size:15px}
-nav.tabs a.on{background:#f9fafb;color:var(--gd)}
+nav.tabs a{color:var(--htx);text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;white-space:nowrap;font-weight:600;font-size:15px}
+nav.tabs a.on{background:var(--tabon);color:var(--gd)}
 main{padding:20px 0 40px}
-.card{background:#fff;border:1px solid var(--b);border-radius:12px;padding:16px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--b);border-radius:var(--r);padding:16px;margin-bottom:16px}
 .card h2{margin:0 0 12px;font-size:18px}.hi{color:var(--m);font-weight:400;font-size:14px}
 dl{display:grid;grid-template-columns:minmax(140px,35%) 1fr;gap:6px 12px;margin:0}dt{color:var(--m)}dd{margin:0;font-weight:600;word-break:break-word}
 .grid{display:grid;gap:16px}@media(min-width:700px){.grid.two{grid-template-columns:1fr 1fr}}
@@ -26,38 +28,36 @@ dl{display:grid;grid-template-columns:minmax(140px,35%) 1fr;gap:6px 12px;margin:
 .noimg{display:flex;align-items:center;justify-content:center;color:var(--m);font-size:12px;text-align:center;background:#f3f4f6}
 .st{border-radius:12px;padding:14px 16px;margin-bottom:16px;border:1px solid}
 .st.current{background:#ecfdf5;border-color:#a7f3d0;color:#064e3b}.st.due{background:#f0f9ff;border-color:#bae6fd;color:#0c4a6e}
-.st.overdue{background:#fef2f2;border-color:#fecaca;color:#7f1d1d}.st.never{background:#fff;border-color:var(--b)}
+.st.overdue{background:#fef2f2;border-color:#fecaca;color:#7f1d1d}.st.never{background:var(--card);border-color:var(--b)}
 .st strong{display:block;font-size:17px}
 .badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;font-weight:600;vertical-align:middle}
 .badge.verified{background:#d1fae5;color:#065f46}.badge.other{background:#f3f4f6;color:#374151}
-table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--b);vertical-align:top}
-th{background:#f3f4f6;font-size:13px;position:sticky;top:0}.tw{overflow-x:auto;border:1px solid var(--b);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:14px;background:var(--card)}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--b);vertical-align:top}
+th{background:var(--th);font-size:13px;position:sticky;top:0}.tw{overflow-x:auto;border:1px solid var(--b);border-radius:var(--r)}
 .av-available{color:#065f46;font-weight:600}.av-low_stock{color:#92400e;font-weight:600}.av-out_of_stock{color:#991b1b;font-weight:600}
-form.f{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}form.f input,form.f select{font:inherit;padding:10px;border:1px solid #d1d5db;border-radius:8px;min-height:44px}
-form.f input{flex:1 1 220px}.btn{display:inline-block;background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;text-decoration:none;min-height:44px;cursor:pointer}
-.btn.alt{background:#fff;color:var(--gd);border:1px solid var(--g)}.small{font-size:13px;color:var(--m)}
+form.f{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}form.f input,form.f select{font:inherit;padding:10px;border:1px solid #d1d5db;border-radius:8px;min-height:44px;background:var(--inp)}
+form.f input{flex:1 1 220px}.btn{display:inline-block;background:var(--g);color:var(--btntx);border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;text-decoration:none;min-height:44px;cursor:pointer}
+.btn.alt{background:var(--card);color:var(--gd);border:1px solid var(--g)}.small{font-size:13px;color:var(--m)}
 .pager{display:flex;gap:8px;align-items:center;margin-top:12px}
 footer{font-size:13px;color:var(--m);padding:16px 0 32px;border-top:1px solid var(--b)}
-@media print{nav.tabs,.noprint,form.f,.pager{display:none!important}body{background:#fff}header{background:#fff;color:#000}}
-{% if theme %}:root{--g:{{ theme.primary }};--gd:color-mix(in srgb,{{ theme.primary }} 75%,black)}
-{% if theme.header_style == 'gradient' %}header{background:linear-gradient(135deg,{{ theme.primary }},{{ theme.accent or theme.primary }})}{% endif %}
-.banner{margin:12px 0 0;background:rgba(255,255,255,.15);border-radius:8px;padding:8px 12px;font-weight:600;font-size:15px}{% endif %}
+{% if tpl.vars %}:root{ {%- for k, v in tpl.vars.items() %}{{ k }}:{{ v | safe }};{% endfor -%} }{% endif %}
+{{ tpl.css | safe }}
+.preview{background:#1e293b;color:#fff;text-align:center;padding:8px;font-size:14px}
+@media print{nav.tabs,.noprint,form.f,.pager,.preview{display:none!important}body{background:#fff;color:#000;display:block!important}header{background:#fff!important;color:#000!important;position:static!important;height:auto!important}}
 {% block style %}{% endblock %}
 </style>
 </head>
 <body>
+{% if preview %}<div class="preview" role="note">Preview of the “{{ tpl.name }}” template. Visitors see your saved template until you choose this one in the dashboard.</div>{% endif %}
 {% if ph.is_demo %}<div class="demo" role="note">DEMO PAGE: sample data. The licence and pharmacist numbers are not real.</div>{% endif %}
 {% block header %}
 <header>
   <div class="wrap">
     <h1>{{ ph.name }}</h1>
     <p>{{ ph.address_line or '' }}{% if ph.district and ph.district not in (ph.address_line or '') %}, {{ ph.district }}{% endif %}{% if ph.pincode and ph.pincode not in (ph.address_line or '') %} {{ ph.pincode }}{% endif %}</p>
-    {% if theme and theme.banner_text %}<p class="banner">{{ theme.banner_text }}</p>{% endif %}
     <nav class="tabs" aria-label="Pharmacy pages">
-      <a href="{{ base }}" class="{{ 'on' if active == 'home' }}">Licence &amp; pharmacist</a>
-      <a href="{{ base }}/stock" class="{{ 'on' if active == 'stock' }}">Stock list</a>
-      <a href="{{ base }}/updates" class="{{ 'on' if active == 'updates' }}">Weekly updates</a>
-      <a href="{{ base }}/counter" class="{{ 'on' if active == 'counter' }}">QR code</a>
+      <a href="{{ base }}{{ pq }}" class="{{ 'on' if active == 'home' }}">Licence &amp; pharmacist</a>
+      <a href="{{ base }}/stock{{ pq }}" class="{{ 'on' if active == 'stock' }}">Stock list</a>
     </nav>
   </div>
 </header>

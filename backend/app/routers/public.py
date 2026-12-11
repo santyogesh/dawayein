@@ -13,6 +13,7 @@ from ..freshness import freshness
 from ..models import (DocumentStorage, Pharmacist, Pharmacy, PharmacyLicence, PublishedInventory, StockPublication,
                       Tenant)
 from ..regulatory import current_config, merged_with_defaults, public_price_fields
+from .. import site_templates
 from ..services import plans
 from ..services.publishing import latest_publication
 from ..services.qr import pharmacy_url
@@ -45,6 +46,12 @@ def public_plans():
     return plans.public_plans()
 
 
+@router.get("/site-templates")
+def site_template_list():
+    """The website templates a Premium pharmacy can pick from (classic is the default for everyone)."""
+    return site_templates.catalogue()
+
+
 @router.get("/pharmacies/{slug}")
 def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
     t = _tenant(db, slug)
@@ -58,7 +65,7 @@ def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
     licences = db.scalars(select(PharmacyLicence).where(PharmacyLicence.tenant_id == t.id,
                                                         PharmacyLicence.deleted_at.is_(None))
                           .order_by(PharmacyLicence.created_at)).all()
-    theme = ph.theme if ph.theme and plans.features(db, t.id)["custom_theme"] else None
+    tpl = site_templates.chosen_id(ph.theme, plans.features(db, t.id)["custom_theme"])
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return {
         "slug": t.slug, "url": pharmacy_url(t.slug), "is_demo": ph.is_demo, "category": t.category,
@@ -89,9 +96,8 @@ def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
                   "freshness": freshness(pub.published_at if pub else None, cfg)},
         "prices_shown": sorted(public_price_fields(cfg, t.category)),
         "regulatory_source": cfg["source"],
-        "pages": {"disclosure": pharmacy_url(t.slug), "stock": pharmacy_url(t.slug) + "/stock",
-                  "updates": pharmacy_url(t.slug) + "/updates", "counter": pharmacy_url(t.slug) + "/counter"},
-        "theme": theme,
+        "pages": {"disclosure": pharmacy_url(t.slug), "stock": pharmacy_url(t.slug) + "/stock"},
+        "theme": {"template": tpl},
         "disclaimer": "Information is provided by the pharmacy. Listing on Dawayein does not certify regulatory "
                       "compliance. Availability is as of the last published date; please call to confirm.",
     }

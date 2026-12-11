@@ -17,6 +17,7 @@ from ..regulatory import current_config
 from ..schemas import (RESERVED_SLUGS, SENSITIVE_PROFILE_FIELDS, LicenceIn, LicenceOut, PharmacistIn, PharmacistOut, PharmacyCreate,
                        PharmacyUpdate, TeamMemberIn)
 from ..security import hash_secret
+from .. import site_templates
 from ..services import plans, qr
 from ..services.common import audit, slugify
 from ..services.notify import DEFAULT_PREFS
@@ -55,6 +56,8 @@ def pharmacy_dict(db: Session, ctx_tenant: Tenant) -> dict:
         "longitude": float(ph.longitude) if ph.longitude is not None else None,
         "logo_document_id": str(ph.logo_document_id) if ph.logo_document_id else None,
         "theme": ph.theme,
+        # the template visitors see now (classic unless Premium and one was picked)
+        "site_template": site_templates.chosen_id(ph.theme, plans.features(db, ctx_tenant.id)["custom_theme"]),
         "plan": plans.plan_summary(db, ctx_tenant.id),
         "licences": [LicenceOut.model_validate(x).model_dump(mode="json") for x in lic],
         "pharmacists": [PharmacistOut.model_validate(x).model_dump(mode="json") for x in pharmacists],
@@ -142,23 +145,24 @@ def dashboard(ctx: TenantContext = Depends(get_tenant_context), db: Session = De
     }
 
 
-# ------------------------------------------------------------------ public page theme (Premium)
+# ------------------------------------------------------------------ website template (Premium)
 class ThemeIn(BaseModel):
-    primary: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
-    accent: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
-    header_style: str = Field("solid", pattern="^(solid|gradient)$")
-    banner_text: str | None = Field(None, max_length=140)
+    template: str = Field(max_length=30)
 
 
 @router.put("/me/theme")
 def put_theme(request: Request, body: ThemeIn | None = None, ctx: TenantContext = Depends(require_owner),
               db: Session = Depends(get_db)):
-    """Set (or clear, with a null body) the public page theme. Needs a current Premium plan."""
-    if body is not None and not plans.features(db, ctx.tenant_id)["custom_theme"]:
+    """Pick the public website template (see GET /public/site-templates), or go back to the default
+    with a null body. Any template other than the default needs a current Premium plan."""
+    if body is not None and body.template not in site_templates.TEMPLATES:
+        raise HTTPException(422, detail={"code": "unknown_template", "message": "Unknown website template"})
+    if body is not None and body.template != site_templates.DEFAULT_TEMPLATE \
+            and not plans.features(db, ctx.tenant_id)["custom_theme"]:
         raise HTTPException(402, detail={"code": "plan_required",
-                                         "message": "Custom themes are part of the Premium plan."})
+                                         "message": "Website templates are part of the Premium plan."})
     ph = _pharmacy(db, ctx.tenant_id)
-    ph.theme = body.model_dump() if body else None
+    ph.theme = {"template": body.template} if body and body.template != site_templates.DEFAULT_TEMPLATE else None
     audit(db, "pharmacy.theme_updated", actor=ctx.user, tenant_id=ctx.tenant_id, request=request)
     db.commit()
     return {"theme": ph.theme}

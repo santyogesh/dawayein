@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity as ActivityIcon, BadgeCheck, Bell, Building2, ClipboardCheck, CreditCard, FileSpreadsheet, FileUp, History,
-  IndianRupee, LayoutDashboard, LogOut, Megaphone, Menu, Package, Pill, QrCode, ScrollText, Settings, ShieldCheck, Siren,
+  IndianRupee, LayoutDashboard, LogOut, Megaphone, Menu, Package, Palette, Pill, QrCode, ScrollText, Settings, ShieldCheck, Siren,
   SlidersHorizontal, Upload, Users, X,
 } from 'lucide-react'
 import './index.css'
@@ -12,6 +12,7 @@ import { api, auth } from './api'
 import Login from './pages/Login'
 import { Activity, ComplianceChecklist, Dashboard, Imports, Inventory, Notifications, Onboard, Profile, PublicationDetail, PublishPage, PublishHistory, QrPage, AccountSettings, StockAlerts, Team } from './pages/owner'
 import { AdminPayments, AdminSettings, Billing } from './pages/billing'
+import { WebsiteDesign } from './pages/templates'
 import { AdminAnnouncements, AdminAudit, AdminCompliance, AdminImports, AdminOverview, AdminPublications, AdminRegulatory, AdminTenant, AdminTenants, AdminUsers, AdminVerification } from './pages/admin'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000 } } })
@@ -36,7 +37,7 @@ function Shell() {
   const ownerLinks = [
     ['/', 'Dashboard', LayoutDashboard], ['/inventory', 'Medicines', Package], ['/alerts', 'Stock alerts', Siren], ['/compliance', 'FSDA checklist', ClipboardCheck],
     ['/import', 'Bulk upload', FileUp], ['/publish', 'Publish stock', Upload], ['/history', 'Publications', History],
-    ['/profile', 'Pharmacy profile', Building2], ['/qr', 'QR code', QrCode], ['/team', 'Team', Users],
+    ['/profile', 'Pharmacy profile', Building2], ['/website', 'Website design', Palette], ['/qr', 'QR code', QrCode], ['/team', 'Team', Users],
     ['/activity', 'Activity log', ActivityIcon], ['/notifications', 'Notifications', Bell], ['/billing', 'Plan & payment', CreditCard],
     ['/settings', 'Account', Settings],
   ] as const
@@ -105,6 +106,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="activity" element={<Activity />} />
             <Route path="profile" element={<Profile />} />
             <Route path="qr" element={<QrPage />} />
+            <Route path="website" element={<WebsiteDesign />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="settings" element={<AccountSettings />} />
             <Route path="billing" element={<Billing />} />
