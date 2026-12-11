@@ -2,7 +2,7 @@
 import csv
 import io
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -14,11 +14,13 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import Principal, require_super_admin
 from ..freshness import freshness
-from ..models import (DocumentStorage, Medicine, Pharmacist, Pharmacy, PharmacyLicence, PlatformAuditLog,
-                      StockImport, StockPublication, Subscription, Tenant)
+from ..models import (AuthSession, DocumentStorage, Medicine, Notification, OperationalInventory, Pharmacist, Pharmacy,
+                      PharmacyLicence, PlatformAuditLog, StockImport, StockPublication, Subscription, Tenant, User,
+                      UserTenantRole)
 from ..regulatory import current_config, new_version
-from ..schemas import RegulatoryConfigIn, TenantStatusIn, VerifyIn
+from ..schemas import AdminUserPatch, AnnouncementIn, RegulatoryConfigIn, TenantStatusIn, VerifyIn
 from ..services.common import audit
+from ..services import qr
 from ..services.storage import get_storage
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"], dependencies=[Depends(require_super_admin)])
@@ -106,8 +108,38 @@ def tenant_detail(tenant_id: uuid.UUID, db: Session = Depends(get_db)):
     lic = db.scalars(select(PharmacyLicence).where(PharmacyLicence.tenant_id == t.id)).all()
     pharm = db.scalars(select(Pharmacist).where(Pharmacist.tenant_id == t.id, Pharmacist.deleted_at.is_(None))).all()
     sub = db.scalars(select(Subscription).where(Subscription.tenant_id == t.id)).first()
+    cfg = current_config(db).config
+    pubs = db.scalars(select(StockPublication).where(StockPublication.tenant_id == t.id)
+                      .order_by(StockPublication.version.desc()).limit(10)).all()
+    invs = db.scalars(select(OperationalInventory).join(Medicine, Medicine.id == OperationalInventory.medicine_id)
+                      .where(OperationalInventory.tenant_id == t.id, Medicine.deleted_at.is_(None))).all()
+    imports = db.scalars(select(StockImport).where(StockImport.tenant_id == t.id)
+                         .order_by(StockImport.created_at.desc()).limit(10)).all()
+    team = db.execute(select(User, UserTenantRole.role).join(UserTenantRole, UserTenantRole.user_id == User.id)
+                      .where(UserTenantRole.tenant_id == t.id)).all()
+    activity = db.execute(select(PlatformAuditLog, User.full_name).outerjoin(User, User.id == PlatformAuditLog.actor_user_id)
+                          .where(PlatformAuditLog.tenant_id == t.id)
+                          .order_by(PlatformAuditLog.created_at.desc()).limit(30)).all()
+    total_pubs = db.scalar(select(func.count()).select_from(StockPublication).where(StockPublication.tenant_id == t.id))
     return {
         "tenant_id": str(t.id), "slug": t.slug, "status": t.status, "status_reason": t.status_reason,
+        "public_url": qr.pharmacy_url(t.slug), "created_at": t.created_at.isoformat(),
+        "locality": ph.locality, "pincode": ph.pincode, "whatsapp": ph.whatsapp, "email": ph.email, "gstin": ph.gstin,
+        "is_demo": ph.is_demo,
+        "stats": {"medicines": len(invs), "out_of_stock": sum(1 for i in invs if i.status == "out_of_stock"),
+                  "low_stock": sum(1 for i in invs if i.status == "low_stock"), "publications": total_pubs,
+                  "last_published_at": pubs[0].published_at.isoformat() if pubs else None,
+                  "freshness": freshness(pubs[0].published_at if pubs else None, cfg)},
+        "publications": [{"id": str(x.id), "version": x.version, "published_at": x.published_at.isoformat(),
+                          "item_count": x.item_count, "available_count": x.available_count,
+                          "published_by_name": x.published_by_name, "client_platform": x.client_platform} for x in pubs],
+        "imports": [{"id": str(x.id), "filename": x.filename, "status": x.status, "total_rows": x.total_rows,
+                     "valid_rows": x.valid_rows, "error_rows": x.error_rows, "created_at": x.created_at.isoformat()}
+                    for x in imports],
+        "team": [{"user_id": str(u.id), "full_name": u.full_name, "mobile": u.mobile, "role": r, "is_active": u.is_active}
+                 for u, r in team],
+        "activity": [{"action": a.action, "actor": n, "detail": a.detail, "created_at": a.created_at.isoformat()}
+                     for a, n in activity],
         "category": t.category, "name": ph.name, "address": ph.address_line, "district": ph.district,
         "phone": ph.phone, "licence_holder_name": ph.licence_holder_name, "profile_verification": ph.profile_verification,
         "licences": [{"id": str(x.id), "number": x.licence_number, "valid_until": x.valid_until.isoformat() if x.valid_until else None,
@@ -295,9 +327,203 @@ def reg_update(body: RegulatoryConfigIn, p: Principal = Depends(require_super_ad
 
 
 @router.get("/audit-logs")
-def audit_logs(tenant_id: uuid.UUID | None = None, limit: int = Query(100, le=500), db: Session = Depends(get_db)):
-    q = select(PlatformAuditLog).order_by(PlatformAuditLog.created_at.desc()).limit(limit)
+def audit_logs(tenant_id: uuid.UUID | None = None, action: str | None = None, limit: int = Query(100, le=500),
+               offset: int = Query(0, ge=0), db: Session = Depends(get_db)):
+    q = (select(PlatformAuditLog, User.full_name, User.mobile, Pharmacy.name)
+         .outerjoin(User, User.id == PlatformAuditLog.actor_user_id)
+         .outerjoin(Pharmacy, Pharmacy.tenant_id == PlatformAuditLog.tenant_id)
+         .order_by(PlatformAuditLog.created_at.desc()))
     if tenant_id:
         q = q.where(PlatformAuditLog.tenant_id == tenant_id)
-    return [{"action": a.action, "tenant_id": str(a.tenant_id) if a.tenant_id else None, "entity": a.entity,
-             "detail": a.detail, "created_at": a.created_at.isoformat()} for a in db.scalars(q)]
+    if action:
+        q = q.where(PlatformAuditLog.action.like(f"{action}%"))
+    return [{"action": a.action, "tenant_id": str(a.tenant_id) if a.tenant_id else None, "pharmacy": pn,
+             "actor": n or (m and f"…{m[-4:]}"), "entity": a.entity, "detail": a.detail, "ip_address": a.ip_address,
+             "created_at": a.created_at.isoformat()} for a, n, m, pn in db.execute(q.offset(offset).limit(limit))]
+
+
+def _week_start(d: datetime) -> date:
+    d = d.astimezone(timezone.utc).date()
+    return d - timedelta(days=d.weekday())
+
+
+def _weekly(stamps, weeks: int) -> list[dict]:
+    today = _week_start(datetime.now(timezone.utc))
+    starts = [today - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
+    counts = {w: 0 for w in starts}
+    for ts in stamps:
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        w = _week_start(ts)
+        if w in counts:
+            counts[w] += 1
+    return [{"week": w.isoformat(), "count": counts[w]} for w in starts]
+
+
+@router.get("/analytics")
+def analytics(weeks: int = Query(12, ge=4, le=52), db: Session = Depends(get_db)):
+    """Trends and breakdowns for the platform overview page."""
+    since = datetime.now(timezone.utc) - timedelta(weeks=weeks)
+    reg = db.scalars(select(Tenant.created_at).where(Tenant.deleted_at.is_(None), Tenant.created_at >= since)).all()
+    pubs = db.execute(select(StockPublication.published_at, StockPublication.tenant_id)
+                      .where(StockPublication.published_at >= since)).all()
+    pub_weeks = _weekly([p for p, _ in pubs], weeks)
+    active_by_week: dict[str, set] = {}
+    for ts, tid in pubs:
+        active_by_week.setdefault(_week_start(ts).isoformat(), set()).add(tid)
+    for w in pub_weeks:
+        w["pharmacies"] = len(active_by_week.get(w["week"], ()))
+    comp = _compliance_rows(db)
+    fresh: dict[str, int] = {}
+    districts: dict[str, dict] = {}
+    for r in comp:
+        if r["status"] == "active":
+            fresh[r["freshness"]] = fresh.get(r["freshness"], 0) + 1
+        d = districts.setdefault(r["district"] or "Unknown", {"district": r["district"] or "Unknown", "total": 0,
+                                                             "active": 0, "pending": 0, "overdue": 0})
+        d["total"] += 1
+        d["active"] += r["status"] == "active"
+        d["pending"] += r["status"] == "pending_verification"
+        d["overdue"] += r["status"] == "active" and r["freshness"] in ("overdue", "never")
+    pending = db.execute(select(Tenant, Pharmacy).join(Pharmacy, Pharmacy.tenant_id == Tenant.id)
+                         .where(Tenant.status == "pending_verification", Tenant.deleted_at.is_(None))
+                         .order_by(Tenant.created_at).limit(10)).all()
+    recent = db.execute(select(PlatformAuditLog, User.full_name, Pharmacy.name)
+                        .outerjoin(User, User.id == PlatformAuditLog.actor_user_id)
+                        .outerjoin(Pharmacy, Pharmacy.tenant_id == PlatformAuditLog.tenant_id)
+                        .where(~PlatformAuditLog.action.like("auth.%"))
+                        .order_by(PlatformAuditLog.created_at.desc()).limit(12)).all()
+    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+    return {
+        "registrations": _weekly(reg, weeks), "publications": pub_weeks,
+        "freshness": fresh, "districts": sorted(districts.values(), key=lambda d: -d["total"]),
+        "pending_queue": [{"tenant_id": str(t.id), "name": ph.name, "district": ph.district,
+                           "created_at": t.created_at.isoformat()} for t, ph in pending],
+        "recent_activity": [{"action": a.action, "actor": n, "pharmacy": pn, "tenant_id": str(a.tenant_id) if a.tenant_id else None,
+                             "created_at": a.created_at.isoformat()} for a, n, pn in recent],
+        "users_total": db.scalar(select(func.count()).select_from(User)),
+        "users_active_7d": db.scalar(select(func.count(func.distinct(AuthSession.user_id)))
+                                     .where(AuthSession.last_used_at >= week_ago)),
+        "publications_7d": db.scalar(select(func.count()).select_from(StockPublication)
+                                     .where(StockPublication.published_at >= week_ago)),
+        "imports_7d": db.scalar(select(func.count()).select_from(StockImport).where(StockImport.created_at >= week_ago)),
+    }
+
+
+# ------------------------------------------------------------------ platform-wide feeds
+@router.get("/publications")
+def all_publications(page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=100),
+                     tenant_id: uuid.UUID | None = None, db: Session = Depends(get_db)):
+    base = select(StockPublication, Pharmacy.name, Tenant.slug).join(Pharmacy, Pharmacy.tenant_id == StockPublication.tenant_id) \
+        .join(Tenant, Tenant.id == StockPublication.tenant_id)
+    if tenant_id:
+        base = base.where(StockPublication.tenant_id == tenant_id)
+    total = db.scalar(select(func.count()).select_from(base.subquery()))
+    rows = db.execute(base.order_by(StockPublication.published_at.desc()).offset((page - 1) * page_size).limit(page_size)).all()
+    return {"items": [{"id": str(p.id), "tenant_id": str(p.tenant_id), "name": n, "slug": slug, "version": p.version,
+                       "item_count": p.item_count, "available_count": p.available_count,
+                       "published_by_name": p.published_by_name, "client_platform": p.client_platform,
+                       "regulatory_config_version": p.regulatory_config_version, "content_hash": p.content_hash,
+                       "published_at": p.published_at.isoformat()} for p, n, slug in rows],
+            "total": total, "page": page, "page_size": page_size}
+
+
+@router.get("/imports")
+def all_imports(status: str | None = Query(None, pattern="^(validated|applied|failed|cancelled)$"),
+                page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=100), db: Session = Depends(get_db)):
+    base = select(StockImport, Pharmacy.name).join(Pharmacy, Pharmacy.tenant_id == StockImport.tenant_id)
+    if status:
+        base = base.where(StockImport.status == status)
+    total = db.scalar(select(func.count()).select_from(base.subquery()))
+    rows = db.execute(base.order_by(StockImport.created_at.desc()).offset((page - 1) * page_size).limit(page_size)).all()
+    return {"items": [{"id": str(i.id), "tenant_id": str(i.tenant_id), "name": n, "filename": i.filename,
+                       "status": i.status, "total_rows": i.total_rows, "valid_rows": i.valid_rows,
+                       "error_rows": i.error_rows, "to_create": i.to_create, "to_update": i.to_update,
+                       "created_at": i.created_at.isoformat()} for i, n in rows],
+            "total": total, "page": page, "page_size": page_size}
+
+
+# ------------------------------------------------------------------ users
+@router.get("/users")
+def users(q: str | None = None, role: str | None = Query(None, pattern="^(super_admin|owner|staff|none)$"),
+          page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=100), db: Session = Depends(get_db)):
+    base = select(User)
+    if q:
+        like = f"%{q.lower()}%"
+        base = base.where(or_(func.lower(User.full_name).like(like), User.mobile.like(like)))
+    if role == "super_admin":
+        base = base.where(User.is_super_admin.is_(True))
+    elif role in ("owner", "staff"):
+        base = base.where(User.id.in_(select(UserTenantRole.user_id).where(UserTenantRole.role == role)))
+    elif role == "none":
+        base = base.where(User.id.not_in(select(UserTenantRole.user_id)), User.is_super_admin.is_(False))
+    total = db.scalar(select(func.count()).select_from(base.subquery()))
+    rows = db.scalars(base.order_by(User.created_at.desc()).offset((page - 1) * page_size).limit(page_size)).all()
+    ids = [u.id for u in rows]
+    last = dict(db.execute(select(AuthSession.user_id, func.max(AuthSession.last_used_at))
+                           .where(AuthSession.user_id.in_(ids)).group_by(AuthSession.user_id)).all()) if ids else {}
+    memberships: dict = {}
+    if ids:
+        for uid_, tid, r, n in db.execute(select(UserTenantRole.user_id, UserTenantRole.tenant_id, UserTenantRole.role, Pharmacy.name)
+                                          .join(Pharmacy, Pharmacy.tenant_id == UserTenantRole.tenant_id)
+                                          .where(UserTenantRole.user_id.in_(ids))):
+            memberships.setdefault(uid_, []).append({"tenant_id": str(tid), "name": n, "role": r})
+    return {"items": [{"id": str(u.id), "mobile": u.mobile, "full_name": u.full_name, "email": u.email,
+                       "is_super_admin": u.is_super_admin, "is_active": u.is_active,
+                       "has_password": bool(u.password_hash), "created_at": u.created_at.isoformat(),
+                       "last_seen_at": last[u.id].isoformat() if u.id in last else None,
+                       "pharmacies": memberships.get(u.id, [])} for u in rows],
+            "total": total, "page": page, "page_size": page_size}
+
+
+@router.patch("/users/{user_id}")
+def patch_user(user_id: uuid.UUID, body: AdminUserPatch, request: Request,
+               p: Principal = Depends(require_super_admin), db: Session = Depends(get_db)):
+    u = db.get(User, user_id)
+    if u is None:
+        raise HTTPException(404, detail={"code": "not_found", "message": "User not found"})
+    if u.id == p.user.id and (body.is_active is False or body.is_super_admin is False):
+        raise HTTPException(400, detail={"code": "self_lockout", "message": "You cannot disable or demote your own account"})
+    changes = body.model_dump(exclude_unset=True)
+    for k, v in changes.items():
+        setattr(u, k, v)
+    if body.is_active is False:
+        for s_ in db.scalars(select(AuthSession).where(AuthSession.user_id == u.id, AuthSession.revoked_at.is_(None))):
+            s_.revoked_at = datetime.now(timezone.utc)
+    audit(db, "user.updated", actor=p.user, entity="user", entity_id=u.id, detail=changes, request=request)
+    db.commit()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ announcements
+@router.post("/announcements")
+def announce(body: AnnouncementIn, request: Request, p: Principal = Depends(require_super_admin),
+             db: Session = Depends(get_db)):
+    """Send an in-app (and push) notice to a chosen set of pharmacies."""
+    from ..services.notify import notify
+    q = select(Tenant.id).join(Pharmacy, Pharmacy.tenant_id == Tenant.id).where(Tenant.deleted_at.is_(None))
+    if body.tenant_ids:
+        q = q.where(Tenant.id.in_(body.tenant_ids))
+    if body.status:
+        q = q.where(Tenant.status == body.status)
+    if body.district:
+        q = q.where(func.lower(Pharmacy.district) == body.district.lower())
+    ids = list(db.scalars(q))
+    if body.only_overdue:
+        overdue = {r["tenant_id"] for r in _compliance_rows(db) if "stock_not_published" in r["flags"]}
+        ids = [i for i in ids if str(i) in overdue]
+    key = f"announce:{uuid.uuid4().hex[:12]}"
+    sent = sum(1 for tid in ids if notify(db, tid, "announcement", body.title, body.body, key))
+    audit(db, "announcement.sent", actor=p.user, detail={"title": body.title, "recipients": sent,
+                                                        "filters": body.model_dump(mode="json", exclude={"body"})},
+          request=request)
+    db.commit()
+    return {"recipients": sent}
+
+
+@router.get("/announcements")
+def announcements(db: Session = Depends(get_db)):
+    rows = db.scalars(select(PlatformAuditLog).where(PlatformAuditLog.action == "announcement.sent")
+                      .order_by(PlatformAuditLog.created_at.desc()).limit(50)).all()
+    return [{"title": a.detail.get("title"), "recipients": a.detail.get("recipients"), "filters": a.detail.get("filters"),
+             "created_at": a.created_at.isoformat()} for a in rows]
