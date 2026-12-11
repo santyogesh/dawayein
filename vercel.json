@@ -7,7 +7,9 @@
       "entrypoint": "app.main:app",
       "buildCommand": "python -m app.vercel_build",
       "functions": {
-        "app/main.py": { "maxDuration": 60 }
+        "app/main.py": {
+          "maxDuration": 60
+        }
       }
     },
     "admin-web": {
@@ -15,7 +17,10 @@
       "framework": "vite",
       "outputDirectory": "dist",
       "rewrites": [
-        { "source": "/dashboard/(.*)", "destination": "/dashboard/index.html" }
+        {
+          "source": "/dashboard/(.*)",
+          "destination": "/dashboard/index.html"
+        }
       ]
     },
     "public-web": {
@@ -23,19 +28,56 @@
       "framework": "vite",
       "outputDirectory": "dist",
       "rewrites": [
-        { "source": "/(.*)", "destination": "/index.html" }
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
       ]
     }
   },
   "redirects": [
-    { "source": "/dashboard", "destination": "/dashboard/", "permanent": false }
+    {
+      "source": "/dashboard",
+      "destination": "/dashboard/",
+      "permanent": false
+    }
   ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": { "service": "backend" } },
-    { "source": "/dashboard/(.*)", "destination": { "service": "admin-web" } },
-    { "source": "/(.*)", "destination": { "service": "public-web" } }
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/dashboard/(.*)",
+      "destination": {
+        "service": "admin-web"
+      }
+    },
+    {
+      "source": "/",
+      "destination": {
+        "service": "public-web"
+      }
+    },
+    {
+      "source": "/assets/(.*)",
+      "destination": {
+        "service": "public-web"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    }
   ],
   "crons": [
-    { "path": "/api/v1/internal/cron/daily", "schedule": "30 3 * * *" }
+    {
+      "path": "/api/v1/internal/cron/daily",
+      "schedule": "30 3 * * *"
+    }
   ]
 }

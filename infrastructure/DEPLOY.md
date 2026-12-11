@@ -45,7 +45,8 @@ One Vercel project and one domain, using Vercel Services:
 |---|---|---|
 | `/api/*` | `backend` (FastAPI, `backend/app/main.py`) | API, `/api/docs`, `/api/healthz`, cron endpoints |
 | `/dashboard/*` | `admin-web` (Vite, built with base `/dashboard/`) | owner + super-admin dashboard |
-| everything else | `public-web` (Vite) | `/` and `/<pharmacy-slug>` |
+| `/` and `/assets/*` | `public-web` (Vite) | landing page |
+| everything else | `backend` | server-rendered pharmacy pages: `/<slug>`, `/<slug>/stock`, `/<slug>/stock.csv`, `/<slug>/updates`, `/<slug>/counter`, `/<slug>/qr.png`, plus `/robots.txt` and `/sitemap.xml` |
 
 No service bindings are needed: both frontends call the API from the browser on the same origin (`/api/...`).
 

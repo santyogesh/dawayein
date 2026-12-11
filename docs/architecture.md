@@ -4,7 +4,9 @@
 
 ```mermaid
 flowchart LR
-  C[Customer phone<br/>QR scan] --> V[Vercel CDN] --> P[public-web SPA]
+  C[Customer phone<br/>QR scan] --> V[Vercel CDN] --> SSR[Server-rendered pharmacy pages<br/>backend /slug, /slug/stock ...]
+  V --> P[public-web landing]
+  SSR --> API
   O[Pharmacy owner] --> A[Android app<br/>Expo / React Native]
   O --> W[admin-web<br/>owner dashboard]
   S[Platform admin] --> W

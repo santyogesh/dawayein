@@ -6,6 +6,166 @@
         "version": "1.0.0"
     },
     "paths": {
+        "/api/v1/auth/methods": {
+            "get": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Methods",
+                "description": "Which login methods the apps should show.",
+                "operationId": "methods_api_v1_auth_methods_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/register-password": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Register Password",
+                "description": "Create an account with mobile + password (no SMS). The mobile number is NOT verified in this mode.",
+                "operationId": "register_password_api_v1_auth_register_password_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordRegister"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TokenOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/login-password": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Login Password",
+                "operationId": "login_password_api_v1_auth_login_password_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordLogin"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TokenOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/password": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Change Password",
+                "operationId": "change_password_api_v1_auth_password_post",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordChange"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/register": {
             "post": {
                 "tags": [
@@ -1709,6 +1869,70 @@
                 }
             }
         },
+        "/api/v1/pharmacies/me/compliance": {
+            "get": {
+                "tags": [
+                    "pharmacy"
+                ],
+                "summary": "Compliance",
+                "description": "Checklist against the reported UP FSDA rules. A self-check aid, not a certificate.",
+                "operationId": "compliance_api_v1_pharmacies_me_compliance_get",
+                "parameters": [
+                    {
+                        "name": "x-tenant-id",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "X-Tenant-Id"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/inventory": {
             "get": {
                 "tags": [
@@ -3337,6 +3561,63 @@
                 }
             }
         },
+        "/api/v1/admin/tenants/{tenant_id}/compliance": {
+            "get": {
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Tenant Compliance",
+                "operationId": "tenant_compliance_api_v1_admin_tenants__tenant_id__compliance_get",
+                "parameters": [
+                    {
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Tenant Id"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/tenants/{tenant_id}/status": {
             "patch": {
                 "tags": [
@@ -4009,6 +4290,26 @@
                                 "schema": {
                                     "$ref": "#/components/schemas/HTTPValidationError"
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/healthz/ready": {
+            "get": {
+                "tags": [
+                    "ops"
+                ],
+                "summary": "Ready",
+                "description": "Setup checklist without secrets: config, database, migrations, seeded admin.",
+                "operationId": "ready_api_healthz_ready_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
                             }
                         }
                     }
@@ -5073,6 +5374,133 @@
                 ],
                 "title": "Page[PublicationOut]"
             },
+            "PasswordChange": {
+                "properties": {
+                    "current_password": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Current Password"
+                    },
+                    "new_password": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "minLength": 8,
+                        "title": "New Password"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "new_password"
+                ],
+                "title": "PasswordChange"
+            },
+            "PasswordLogin": {
+                "properties": {
+                    "mobile": {
+                        "type": "string",
+                        "title": "Mobile"
+                    },
+                    "password": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "minLength": 1,
+                        "title": "Password"
+                    },
+                    "device_name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 120
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Device Name"
+                    },
+                    "platform": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "android",
+                                    "web"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Platform"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "mobile",
+                    "password"
+                ],
+                "title": "PasswordLogin"
+            },
+            "PasswordRegister": {
+                "properties": {
+                    "mobile": {
+                        "type": "string",
+                        "title": "Mobile"
+                    },
+                    "full_name": {
+                        "type": "string",
+                        "maxLength": 120,
+                        "minLength": 2,
+                        "title": "Full Name"
+                    },
+                    "password": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "minLength": 8,
+                        "title": "Password"
+                    },
+                    "device_name": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 120
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Device Name"
+                    },
+                    "platform": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "android",
+                                    "web"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Platform"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "mobile",
+                    "full_name",
+                    "password"
+                ],
+                "title": "PasswordRegister"
+            },
             "PharmacistIn": {
                 "properties": {
                     "full_name": {
@@ -5102,6 +5530,18 @@
                             }
                         ],
                         "title": "Qualification"
+                    },
+                    "registration_valid_until": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Registration Valid Until"
                     },
                     "is_primary": {
                         "type": "boolean",
@@ -5145,6 +5585,18 @@
                             }
                         ],
                         "title": "Qualification"
+                    },
+                    "registration_valid_until": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Registration Valid Until"
                     },
                     "is_primary": {
                         "type": "boolean",

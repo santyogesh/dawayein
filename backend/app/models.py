@@ -161,6 +161,7 @@ class Pharmacist(Base, TimestampMixin):
     pharmacy_council: Mapped[str] = mapped_column(String(120), default="Uttar Pradesh State Pharmacy Council")
     qualification: Mapped[str | None] = mapped_column(String(60))
     photo_document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("document_storage.id"))
+    registration_valid_until: Mapped[date | None] = mapped_column(Date)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=True)
     # unverified | pending | verified | rejected. Only an admin can set "verified".
     verification_status: Mapped[str] = mapped_column(String(20), default="unverified")

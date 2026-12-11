@@ -283,3 +283,10 @@ def put_prefs(prefs: dict[str, bool], ctx: TenantContext = Depends(get_tenant_co
 def readiness(ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
     pv = preview(db, ctx.tenant, ctx.user)
     return {"issues": pv["issues"], "can_publish": pv["can_publish"]}
+
+
+@router.get("/me/compliance")
+def compliance(ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
+    """Checklist against the reported UP FSDA rules. A self-check aid, not a certificate."""
+    from ..services.compliance import checklist
+    return checklist(db, ctx.tenant)

@@ -1,0 +1,50 @@
+{% extends "site/base.html" %}
+{% block title %}Medicine stock list{% endblock %}
+{% block canon %}/stock{% endblock %}
+{% block main %}
+{% if is_latest or not view_pub %}{% include "site/freshness.html" %}
+{% else %}<div class="st never" role="status"><strong>Older stock list (version {{ view_pub.version }})</strong>
+Published {{ view_pub.published_at | ist }}. This is not the current list. <a href="{{ base }}/stock">See the current list</a>.</div>{% endif %}
+{% if view_pub %}
+<form class="f" method="get" action="{{ base }}/stock" role="search">
+  {% if v %}<input type="hidden" name="v" value="{{ v }}">{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="Search medicine, generic name or company" aria-label="Search medicines">
+  <select name="availability" aria-label="Availability">
+    <option value="">All</option>
+    <option value="in_stock" {{ 'selected' if availability == 'in_stock' }}>In stock</option>
+    <option value="available" {{ 'selected' if availability == 'available' }}>Available</option>
+    <option value="low_stock" {{ 'selected' if availability == 'low_stock' }}>Low stock</option>
+    <option value="out_of_stock" {{ 'selected' if availability == 'out_of_stock' }}>Out of stock</option>
+  </select>
+  <button class="btn" type="submit">Search</button>
+  <a class="btn alt" href="{{ base }}/stock.csv{{ '?v=' ~ v if v }}">Download CSV</a>
+</form>
+<p class="small">{{ total }} medicine{{ 's' if total != 1 }}{% if q or availability %} match{% endif %}. Version {{ view_pub.version }}, published {{ view_pub.published_at | ist }}.</p>
+<div class="tw"><table>
+<thead><tr><th scope="col">Medicine</th><th scope="col">Generic name / composition</th><th scope="col">Manufacturer</th><th scope="col">Strength · form · pack</th><th scope="col">Availability</th>
+{% if show_ptr %}<th scope="col">PTR (₹)</th>{% endif %}
+{% if show_ptc %}<th scope="col">Price to patient (₹)</th>{% endif %}
+{% if show_mrp %}<th scope="col">MRP (₹)</th>{% endif %}</tr></thead>
+<tbody>
+{% for r in rows %}
+<tr><td><b>{{ r.name }}</b>{% if r.brand_name and r.brand_name != r.name %}<br><span class="small">{{ r.brand_name }}</span>{% endif %}</td>
+<td>{{ r.generic_name or '' }}{% if r.composition and r.composition != r.generic_name %}<br><span class="small">{{ r.composition }}</span>{% endif %}</td>
+<td>{{ r.manufacturer or '' }}</td>
+<td>{{ [r.strength, r.dosage_form, r.pack_size] | select | join(' · ') }}</td>
+<td class="av-{{ r.availability }}">{{ AVAIL.get(r.availability, r.availability) }}</td>
+{% if show_ptr %}<td>{{ r.ptr if r.ptr is not none else '—' }}</td>{% endif %}
+{% if show_ptc %}<td>{{ r.selling_price if r.selling_price is not none else (r.mrp if r.mrp is not none else '—') }}</td>{% endif %}
+{% if show_mrp %}<td>{{ r.mrp if r.mrp is not none else '—' }}</td>{% endif %}</tr>
+{% else %}<tr><td colspan="8">No medicines match.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pages">
+{% set qs = ('&q=' ~ q|urlencode if q) ~ ('&availability=' ~ availability if availability) ~ ('&v=' ~ v if v) %}
+{% if page > 1 %}<a class="btn alt" href="{{ base }}/stock?page={{ page - 1 }}{{ qs }}">Previous</a>{% endif %}
+<span>Page {{ page }} of {{ pages }}</span>
+{% if page < pages %}<a class="btn alt" href="{{ base }}/stock?page={{ page + 1 }}{{ qs }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% if not price_fields %}<p class="small">Prices are not shown on this website. Please ask at the counter.</p>{% endif %}
+{% endif %}
+{% endblock %}
