@@ -3,13 +3,15 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Activity as ActivityIcon, BadgeCheck, Bell, Building2, ClipboardCheck, FileSpreadsheet, FileUp, History, LayoutDashboard,
-  LogOut, Megaphone, Menu, Package, Pill, QrCode, ScrollText, Settings, ShieldCheck, Siren, Upload, Users, X,
+  Activity as ActivityIcon, BadgeCheck, Bell, Building2, ClipboardCheck, CreditCard, FileSpreadsheet, FileUp, History,
+  IndianRupee, LayoutDashboard, LogOut, Megaphone, Menu, Package, Pill, QrCode, ScrollText, Settings, ShieldCheck, Siren,
+  SlidersHorizontal, Upload, Users, X,
 } from 'lucide-react'
 import './index.css'
 import { api, auth } from './api'
 import Login from './pages/Login'
 import { Activity, ComplianceChecklist, Dashboard, Imports, Inventory, Notifications, Onboard, Profile, PublicationDetail, PublishPage, PublishHistory, QrPage, AccountSettings, StockAlerts, Team } from './pages/owner'
+import { AdminPayments, AdminSettings, Billing } from './pages/billing'
 import { AdminAnnouncements, AdminAudit, AdminCompliance, AdminImports, AdminOverview, AdminPublications, AdminRegulatory, AdminTenant, AdminTenants, AdminUsers, AdminVerification } from './pages/admin'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000 } } })
@@ -35,14 +37,16 @@ function Shell() {
     ['/', 'Dashboard', LayoutDashboard], ['/inventory', 'Medicines', Package], ['/alerts', 'Stock alerts', Siren], ['/compliance', 'FSDA checklist', ClipboardCheck],
     ['/import', 'Bulk upload', FileUp], ['/publish', 'Publish stock', Upload], ['/history', 'Publications', History],
     ['/profile', 'Pharmacy profile', Building2], ['/qr', 'QR code', QrCode], ['/team', 'Team', Users],
-    ['/activity', 'Activity log', ActivityIcon], ['/notifications', 'Notifications', Bell], ['/settings', 'Account', Settings],
+    ['/activity', 'Activity log', ActivityIcon], ['/notifications', 'Notifications', Bell], ['/billing', 'Plan & payment', CreditCard],
+    ['/settings', 'Account', Settings],
   ] as const
   const adminLinks = [
     ['/admin', 'Platform overview', ShieldCheck], ['/admin/verification', 'Verification queue', BadgeCheck],
     ['/admin/tenants', 'Pharmacies', Building2], ['/admin/compliance', 'Compliance', ClipboardCheck],
     ['/admin/publications', 'Publications', History], ['/admin/imports', 'Bulk uploads', FileSpreadsheet],
-    ['/admin/users', 'Users', Users], ['/admin/announcements', 'Announcements', Megaphone],
+    ['/admin/payments', 'Payments', IndianRupee], ['/admin/users', 'Users', Users], ['/admin/announcements', 'Announcements', Megaphone],
     ['/admin/audit', 'Audit log', ScrollText], ['/admin/regulatory', 'Regulatory config', Settings],
+    ['/admin/settings', 'Platform settings', SlidersHorizontal],
   ] as const
   const link = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-brand-soft font-semibold text-brand-dark' : 'text-gray-700 hover:bg-gray-100'}`
@@ -103,6 +107,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="qr" element={<QrPage />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="settings" element={<AccountSettings />} />
+            <Route path="billing" element={<Billing />} />
             <Route path="admin" element={<AdminOverview />} />
             <Route path="admin/tenants" element={<AdminTenants />} />
             <Route path="admin/tenants/:id" element={<AdminTenant />} />
@@ -114,6 +119,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="admin/users" element={<AdminUsers />} />
             <Route path="admin/announcements" element={<AdminAnnouncements />} />
             <Route path="admin/audit" element={<AdminAudit />} />
+            <Route path="admin/payments" element={<AdminPayments />} />
+            <Route path="admin/settings" element={<AdminSettings />} />
           </Route>
         </Routes>
       </BrowserRouter>

@@ -31,6 +31,8 @@ export type PublicPharmacy = {
     is_primary: boolean
     verification_status: string
   }[]
+  prices_shown?: string[]
+  theme?: { primary: string; accent: string | null; header_style: 'solid' | 'gradient'; banner_text: string | null } | null
   stock: { last_published_at: string | null; version: number | null; item_count: number; available_count: number; freshness: Freshness }
   disclaimer: string
 }
@@ -51,12 +53,22 @@ export type StockItem = {
 }
 
 export type StockPage = {
+  show_prices?: boolean
   publication: { version: number; published_at: string; item_count: number } | null
   items: StockItem[]
   total: number
   page: number
   page_size: number
   manufacturers: string[]
+}
+
+export type Plan = {
+  code: string
+  name: string
+  price_inr: number
+  period: string
+  tagline: string
+  highlights: string[]
 }
 
 export type StockQuery = { q?: string; manufacturer?: string; availability?: string; page?: number }
@@ -101,6 +113,7 @@ function demoStock(q: StockQuery): StockPage {
 }
 
 export const api = {
+  plans: () => get<Plan[]>('/api/v1/public/plans'),
   pharmacy: (slug: string) =>
     window.__DAWAYEIN_DEMO__
       ? Promise.resolve(window.__DAWAYEIN_DEMO__.pharmacy)

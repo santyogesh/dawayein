@@ -274,8 +274,20 @@ def test_hospital_pharmacy_shows_ptr(client):
         db.commit()
     add_med(client, h, ptr="20.00")
     publish(client, h)
+    # public prices are off by default (platform switch)
     item = client.get(f"/api/v1/public/pharmacies/{slug}/stock").json()["items"][0]
-    assert item["ptr"] == "20.00" and item["mrp"] == "33.60"
+    assert item["ptr"] is None and item["mrp"] is None and item["ptc"] is None
+    # an admin switches them on: PTR and PTC appear for the hospital pharmacy
+    login(client, "9876500058")
+    make_admin("9876500058")
+    ha = login(client, "9876500058")
+    cfg = client.get("/api/v1/public/regulatory-config").json()["config"]
+    client.post("/api/v1/admin/regulatory-config", headers=ha,
+                json={"config": {**cfg, "public_prices_enabled": True}, "change_note": "prices on"})
+    add_med(client, h, name="Pan 40", ptr="30.00")
+    publish(client, h)
+    item = client.get(f"/api/v1/public/pharmacies/{slug}/stock?q=pan").json()["items"][0]
+    assert item["ptr"] == "30.00" and item["mrp"] == "33.60" and item["ptc"] == "33.60"
 
 
 # ------------------------------------------------------------------ freshness / reminders

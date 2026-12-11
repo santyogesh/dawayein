@@ -49,7 +49,7 @@ export default function PharmacyPage() {
   }
   const p = ph.data!
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50" style={themeVars(p.theme)}>
       {p.is_demo && (
         <div className="bg-amber-100 px-4 py-2 text-center text-sm font-medium text-amber-900" role="note">
           DEMO PAGE: sample data for demonstration. The licence and pharmacist numbers are not real.
@@ -71,6 +71,17 @@ export default function PharmacyPage() {
   )
 }
 
+/** Premium pharmacies pick their own colours. Tailwind v4 reads --color-* at runtime, so overriding them is enough. */
+function themeVars(t: PublicPharmacy['theme']): React.CSSProperties | undefined {
+  if (!t) return undefined
+  return {
+    '--color-brand': t.primary,
+    '--color-brand-dark': `color-mix(in srgb, ${t.primary} 75%, black)`,
+    '--color-brand-soft': `color-mix(in srgb, ${t.primary} 12%, white)`,
+    ...(t.accent ? { '--color-accent': t.accent, '--color-accent-soft': `color-mix(in srgb, ${t.accent} 12%, white)` } : {}),
+  } as React.CSSProperties
+}
+
 function Header({ p }: { p: PublicPharmacy }) {
   const addr = [p.address.line].filter(Boolean).join(', ')
   const maps = p.geo
@@ -78,7 +89,8 @@ function Header({ p }: { p: PublicPharmacy }) {
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + ' ' + addr)}`
   const wa = p.whatsapp ? `https://wa.me/91${p.whatsapp}?text=${encodeURIComponent(`Hello ${p.name}, is this medicine available?`)}` : null
   return (
-    <header className="bg-brand text-white">
+    <header className="bg-brand text-white"
+      style={p.theme?.header_style === 'gradient' ? { backgroundImage: 'linear-gradient(135deg, var(--color-brand), var(--color-accent))' } : undefined}>
       <div className="mx-auto max-w-3xl px-4 pb-5 pt-6">
         <div className="flex items-center gap-3">
           {p.logo_url ? (
@@ -91,6 +103,7 @@ function Header({ p }: { p: PublicPharmacy }) {
             <p className="flex items-start gap-1 text-sm text-white/85"><MapPin size={15} className="mt-0.5 shrink-0" aria-hidden />{addr}</p>
           </div>
         </div>
+        {p.theme?.banner_text && <p className="mt-3 rounded-lg bg-white/15 px-3 py-2 text-sm font-medium">{p.theme.banner_text}</p>}
         <nav className="no-print mt-4 grid grid-cols-3 gap-2" aria-label="Contact pharmacy">
           {p.phone && <Action href={`tel:+91${p.phone}`} icon={<Phone size={18} />} label="Call" />}
           {wa && <Action href={wa} icon={<MessageCircle size={18} />} label="WhatsApp" />}
@@ -219,7 +232,9 @@ function Catalogue({ slug, p }: { slug: string; p: PublicPharmacy }) {
     placeholderData: keepPreviousData,
   })
   const d = stock.data
-  const showPtr = p.category === 'hospital'
+  // Prices are switched off platform-wide for now (regulatory config); the API also blanks them when off.
+  const showPrices = !!(d?.show_prices ?? p.prices_shown?.length)
+  const showPtr = showPrices && p.category === 'hospital'
   return (
     <section className="rounded-2xl border border-gray-200 bg-white" aria-labelledby="stock-h">
       <div className="border-b border-gray-100 p-4">
@@ -262,7 +277,7 @@ function Catalogue({ slug, p }: { slug: string; p: PublicPharmacy }) {
               </div>
               <div className="shrink-0 text-right">
                 <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${AV[i.availability].cls}`}>{AV[i.availability].label}</span>
-                {i.mrp && <p className="mt-1 text-sm font-semibold">MRP ₹{i.mrp}</p>}
+                {showPrices && i.mrp && <p className="mt-1 text-sm font-semibold">MRP ₹{i.mrp}</p>}
                 {showPtr && i.ptr && <p className="text-xs text-gray-500">PTR ₹{i.ptr}</p>}
               </div>
             </li>
@@ -278,7 +293,8 @@ function Catalogue({ slug, p }: { slug: string; p: PublicPharmacy }) {
       )}
       {d?.publication && (
         <p className="border-t border-gray-100 px-4 py-3 text-xs text-gray-500">
-          Stock as published on {fmtDate(d.publication.published_at, true)}. Prices shown are MRP as entered by the pharmacy; check the pack.
+          Stock as published on {fmtDate(d.publication.published_at, true)}.
+          {showPrices ? ' Prices shown are MRP as entered by the pharmacy; check the pack.' : ' Please ask the pharmacy for prices.'}
         </p>
       )}
     </section>

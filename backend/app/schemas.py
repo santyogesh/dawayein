@@ -10,7 +10,7 @@ T = TypeVar("T")
 MOBILE_RE = re.compile(r"^[6-9]\d{9}$")
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])$")
 RESERVED_SLUGS = {"api", "admin", "app", "dashboard", "login", "www", "static", "assets", "help", "about", "dawayein",
-                  "docs", "healthz", "favicon-ico", "robots-txt"}
+                  "docs", "healthz", "favicon-ico", "robots-txt", "pricing", "plans"}
 
 
 def normalize_mobile(v: str) -> str:
@@ -210,6 +210,7 @@ class PharmacistIn(BaseModel):
     registration_number: str = Field(min_length=2, max_length=60)
     pharmacy_council: str = "Uttar Pradesh State Pharmacy Council"
     qualification: str | None = None
+    registration_valid_until: date | None = None
     is_primary: bool = True
 
 

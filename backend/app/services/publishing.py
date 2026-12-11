@@ -8,6 +8,7 @@ Concurrency: a per-tenant advisory lock serialises publishes so versions never c
 """
 import hashlib
 import json
+from datetime import date, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -17,6 +18,9 @@ from sqlalchemy.orm import Session, selectinload
 from ..models import (Medicine, Pharmacist, Pharmacy, PharmacyLicence, PublicationAuditLog, PublishedInventory,
                       StockPublication, Tenant, User)
 from ..regulatory import current_config, public_price_fields
+from . import plans
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def _public_rows(db: Session, tenant: Tenant, cfg: dict) -> list[dict]:
@@ -31,7 +35,8 @@ def _public_rows(db: Session, tenant: Tenant, cfg: dict) -> list[dict]:
             "composition": m.composition, "strength": m.strength, "dosage_form": m.dosage_form,
             "pack_size": m.pack_size, "manufacturer": m.manufacturer, "availability": m.inventory.status,
             "mrp": str(m.mrp) if m.mrp is not None and "mrp" in price_fields else None,
-            "selling_price": str(m.selling_price) if m.selling_price is not None and "mrp" in price_fields else None,
+            "selling_price": (str(m.selling_price) if m.selling_price is not None
+                              and price_fields & {"mrp", "ptc"} else None),
             "ptr": str(m.ptr) if m.ptr is not None and "ptr" in price_fields else None,
         })
     return rows
@@ -41,8 +46,19 @@ def _hash(rows: list[dict]) -> str:
     return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
 
 
+_LICENCE_ATTRS = {"licence_number": "licence_number", "licence_form": "licence_form",
+                  "licence_valid_until": "valid_until", "licence_issuing_authority": "issuing_authority"}
+
+
+def _label(f: str) -> str:
+    return f.replace("licence_", "licence ").replace("_", " ")
+
+
 def readiness(db: Session, tenant: Tenant, cfg: dict) -> list[dict]:
-    """Blocking problems: reported-mandatory profile fields that are missing."""
+    """Problems with the public profile.
+
+    reported_mandatory fields block publishing; reported_unconfirmed fields only warn.
+    """
     issues = []
     ph = db.scalars(select(Pharmacy).where(Pharmacy.tenant_id == tenant.id)).first()
     lic = db.scalars(select(PharmacyLicence).where(PharmacyLicence.tenant_id == tenant.id,
@@ -50,22 +66,34 @@ def readiness(db: Session, tenant: Tenant, cfg: dict) -> list[dict]:
     pharmacist = db.scalars(select(Pharmacist).where(Pharmacist.tenant_id == tenant.id, Pharmacist.is_primary,
                                                      Pharmacist.deleted_at.is_(None))).first()
     for f, cls in cfg["pharmacy_fields"].items():
-        if cls != "reported_mandatory":
+        if cls not in ("reported_mandatory", "reported_unconfirmed"):
             continue
-        val = lic.licence_number if f == "licence_number" and lic else getattr(ph, f, None) if ph else None
+        if f in _LICENCE_ATTRS:
+            val = getattr(lic, _LICENCE_ATTRS[f], None) if lic else None
+        else:
+            val = getattr(ph, f, None) if ph else None
         if f == "licence_holder_address" and not val and ph:
             val = ph.address_line  # licence holder may be at the premises
         if not val:
-            issues.append({"code": f"missing_{f}", "message": f"Pharmacy {f.replace('_', ' ')} is missing"})
+            issues.append({"code": f"missing_{f}", "message": f"Pharmacy {_label(f)} is missing",
+                           "blocking": cls == "reported_mandatory"})
+    if lic and lic.valid_until and lic.valid_until < date.today():
+        issues.append({"code": "licence_expired", "message": "The drug licence validity date has passed",
+                       "blocking": False})
     if pharmacist is None:
         issues.append({"code": "missing_pharmacist", "message": "Add the registered pharmacist"})
     else:
         for f, cls in cfg["pharmacist_fields"].items():
-            if cls == "reported_mandatory":
-                v = pharmacist.photo_document_id if f == "photo" else getattr(pharmacist, f, None)
-                if not v:
-                    issues.append({"code": f"missing_pharmacist_{f}",
-                                   "message": f"Pharmacist {f.replace('_', ' ')} is missing", "blocking": f != "photo"})
+            if cls not in ("reported_mandatory", "reported_unconfirmed"):
+                continue
+            v = pharmacist.photo_document_id if f == "photo" else getattr(pharmacist, f, None)
+            if not v:
+                issues.append({"code": f"missing_pharmacist_{f}",
+                               "message": f"Pharmacist {f.replace('_', ' ')} is missing",
+                               "blocking": cls == "reported_mandatory" and f != "photo"})
+        if pharmacist.registration_valid_until and pharmacist.registration_valid_until < date.today():
+            issues.append({"code": "pharmacist_registration_expired",
+                           "message": "The pharmacist's registration validity date has passed", "blocking": False})
     for i in issues:
         i.setdefault("blocking", True)
     return issues
@@ -90,6 +118,9 @@ def preview(db: Session, tenant: Tenant, user: User) -> dict:
             changes["availability_changed"] += 1
     changes["removed"] = len(set(prev) - cur_ids)
     issues = readiness(db, tenant, cfg_row.config)
+    nxt = plans.next_publish_at(db, tenant.id)
+    if nxt:
+        issues.append(_plan_limit_issue(db, tenant, nxt))
     db.add(PublicationAuditLog(tenant_id=tenant.id, user_id=user.id, action="preview",
                                detail={"items": len(rows), "issues": [i["code"] for i in issues]}))
     db.commit()
@@ -100,7 +131,17 @@ def preview(db: Session, tenant: Tenant, user: User) -> dict:
         "changes_since_last": changes, "last_version": last.version if last else 0,
         "issues": issues, "can_publish": not any(i["blocking"] for i in issues) and len(rows) > 0,
         "items": rows[:500], "confirmation_text": confirmation_text(tenant),
+        "next_publish_allowed_at": nxt.isoformat() if nxt else None,
     }
+
+
+def _plan_limit_issue(db: Session, tenant: Tenant, nxt) -> dict:
+    feat = plans.features(db, tenant.id)
+    how = "once a week" if feat["stock_update"] == "weekly" else "once a day"
+    upsell = " Upgrade to Premium for daily updates." if feat["stock_update"] == "weekly" else ""
+    return {"code": "plan_publish_limit", "blocking": True, "next_allowed_at": nxt.isoformat(),
+            "message": f"Your plan allows a stock update {how}. Next update from "
+                       f"{nxt.astimezone(IST):%d %b, %I:%M %p} IST.{upsell}"}
 
 
 def confirmation_text(tenant: Tenant) -> str:
@@ -123,6 +164,14 @@ def publish(db: Session, tenant: Tenant, user: User, *, idempotency_key: str, co
     if tenant.status != "active":
         raise HTTPException(409, detail={"code": "tenant_not_active",
                                          "message": "Your pharmacy must be approved before stock can be published."})
+    nxt = plans.next_publish_at(db, tenant.id)
+    if nxt:
+        issue = _plan_limit_issue(db, tenant, nxt)
+        db.add(PublicationAuditLog(tenant_id=tenant.id, user_id=user.id, action="blocked",
+                                   detail={"issues": ["plan_publish_limit"]}, ip_address=ip))
+        db.commit()
+        raise HTTPException(429, detail={"code": "plan_publish_limit", "message": issue["message"],
+                                         "next_allowed_at": issue["next_allowed_at"]})
     cfg_row = current_config(db)
     issues = [i for i in readiness(db, tenant, cfg_row.config) if i["blocking"]]
     if issues:

@@ -1,0 +1,77 @@
+{% extends "site/base.html" %}
+{% block title %}Licence, pharmacist and stock{% endblock %}
+{% block main %}
+{% include "site/freshness.html" %}
+<div class="grid two">
+  <section class="card" aria-labelledby="lic">
+    <h2 id="lic">Drug licence <span class="hi">· औषधि लाइसेंस</span></h2>
+    <dl>
+      <dt>Pharmacy name</dt><dd>{{ ph.name }}</dd>
+      {% for l in licences %}
+      <dt>Licence no.{% if l.licence_form %} (Form {{ l.licence_form }}){% endif %}</dt>
+      <dd>{{ l.licence_number }} {% if l.verification_status == 'verified' %}<span class="badge verified">Verified by Dawayein</span>{% endif %}</dd>
+      {% if l.valid_until %}<dt>Valid up to</dt><dd>{{ l.valid_until | ist_date }}</dd>{% endif %}
+      {% if l.issuing_authority %}<dt>Issued by</dt><dd>{{ l.issuing_authority }}</dd>{% endif %}
+      {% else %}
+      <dt>Licence no.</dt><dd>Not provided</dd>
+      {% endfor %}
+      <dt>Licence holder</dt><dd>{{ ph.licence_holder_name or 'Not provided' }}</dd>
+      <dt>Licence holder address</dt><dd>{{ ph.licence_holder_address or ph.address_line or 'Not provided' }}</dd>
+      <dt>Category</dt><dd>{{ 'Hospital pharmacy' if t.category == 'hospital' else 'Retail pharmacy' }}</dd>
+    </dl>
+  </section>
+  <section class="card" aria-labelledby="prem">
+    <h2 id="prem">Licensed premises <span class="hi">· लाइसेंस प्राप्त परिसर</span></h2>
+    <dl>
+      <dt>Address</dt><dd>{{ ph.address_line or 'Not provided' }}{% if ph.locality and ph.locality not in (ph.address_line or '') %}, {{ ph.locality }}{% endif %}</dd>
+      {% if ph.district %}<dt>District</dt><dd>{{ ph.district }}</dd>{% endif %}
+      <dt>State</dt><dd>{{ ph.state }}{% if ph.pincode %} – {{ ph.pincode }}{% endif %}</dd>
+      {% if ph.phone %}<dt>Phone</dt><dd><a href="tel:+91{{ ph.phone }}">{{ ph.phone }}</a></dd>{% endif %}
+      {% if ph.whatsapp %}<dt>WhatsApp</dt><dd><a href="https://wa.me/91{{ ph.whatsapp }}" rel="noopener">{{ ph.whatsapp }}</a></dd>{% endif %}
+      {% if ph.gstin %}<dt>GSTIN</dt><dd>{{ ph.gstin }}</dd>{% endif %}
+    </dl>
+    <p class="noprint"><a class="btn alt" href="https://www.google.com/maps/search/?api=1&query={{ (ph.name ~ ' ' ~ (ph.address_line or '') ~ ' ' ~ (ph.district or '')) | urlencode }}" rel="noopener">Directions</a></p>
+  </section>
+</div>
+<section class="card" aria-labelledby="pharm">
+  <h2 id="pharm">Registered pharmacist{{ 's' if pharmacists|length > 1 }} <span class="hi">· पंजीकृत फार्मासिस्ट</span></h2>
+  {% for p in pharmacists %}
+  <div class="ph" style="{{ 'margin-top:16px' if not loop.first }}">
+    {% if p.photo_document_id %}<img src="{{ img(p.photo_document_id) }}" alt="Photo of pharmacist {{ p.full_name }}" width="96" height="120">
+    {% else %}<div class="noimg">Photo not provided</div>{% endif %}
+    <dl>
+      <dt>Name</dt><dd>{{ p.full_name }}{% if p.is_primary %} <span class="badge other">In charge</span>{% endif %}</dd>
+      <dt>Registration no.</dt><dd>{{ p.registration_number }} {% if p.verification_status == 'verified' %}<span class="badge verified">Verified by Dawayein</span>{% endif %}</dd>
+      {% if p.registration_valid_until %}<dt>Registration valid up to</dt><dd>{{ p.registration_valid_until | ist_date }}</dd>{% endif %}
+      {% if p.pharmacy_council %}<dt>Registered with</dt><dd>{{ p.pharmacy_council }}</dd>{% endif %}
+      {% if p.qualification %}<dt>Qualification</dt><dd>{{ p.qualification }}</dd>{% endif %}
+    </dl>
+  </div>
+  {% else %}
+  <p>No pharmacist details have been provided yet.</p>
+  {% endfor %}
+</section>
+<section class="card" aria-labelledby="stk">
+  <h2 id="stk">Medicine stock <span class="hi">· दवाओं का स्टॉक</span></h2>
+  {% if pub %}
+  <p>{{ pub.available_count }} of {{ pub.item_count }} medicines in stock as of {{ pub.published_at | ist }}.</p>
+  <p><a class="btn" href="{{ base }}/stock">See the stock list</a> <a class="btn alt" href="{{ base }}/updates">Update history</a></p>
+  {% else %}<p>The pharmacy has not published a stock list yet.</p>{% endif %}
+</section>
+<section class="card" aria-labelledby="decl">
+  <h2 id="decl">Public disclosure <span class="hi">· सार्वजनिक घोषणा</span></h2>
+  <p>This page is the public website of {{ ph.name }}, published for the Uttar Pradesh Food Safety and Drug
+  Administration direction {{ src.reference }}{% if src.order_date %} dated {{ src.order_date | iso_date }}{% endif %}, which asks pharmacies to show their licence,
+  pharmacist and weekly stock details publicly and to display this website's address and QR code at the counter.</p>
+  {% if t.category == 'hospital' and not show_ptr %}
+  <p class="small">Prices to retailer (PTR) and to consumer (PTC) are not shown on this website at present. Please ask at the counter for the price list.</p>
+  {% endif %}
+  <p class="small">Details are self-declared by the pharmacy{% if not src.verified_against_original %}; the rule summary is based on official reports of the direction{% endif %}.</p>
+</section>
+{% if ph.business_hours %}
+<section class="card"><h2>Opening hours</h2><dl>
+{% for d, label in [('mon','Mon'),('tue','Tue'),('wed','Wed'),('thu','Thu'),('fri','Fri'),('sat','Sat'),('sun','Sun')] %}
+{% if ph.business_hours.get(d) %}<dt>{{ label }}</dt><dd>{{ ph.business_hours[d] }}</dd>{% endif %}
+{% endfor %}</dl></section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,9 @@
+{% set f = fresh %}
+<div class="st {{ f.status }}" role="status">
+  {% if f.status == 'current' %}<strong>Stock list is up to date</strong>
+  {% elif f.status == 'due' %}<strong>Weekly stock update due soon</strong>
+  {% elif f.status == 'overdue' %}<strong>Stock list is out of date{% if f.overdue_by_days %} (overdue by {{ f.overdue_by_days }} day{{ 's' if f.overdue_by_days > 1 }}){% endif %}</strong>
+  {% else %}<strong>No stock list has been published yet</strong>{% endif %}
+  {% if pub %}Last updated <b>{{ pub.published_at | ist }}</b> (version {{ pub.version }}, {{ pub.item_count }} medicines). The pharmacy updates this list every {{ f.interval_days }} days.
+  <span class="hi">· स्टॉक सूची अंतिम बार {{ pub.published_at | ist_date }} को अपडेट हुई।</span>{% endif %}
+</div>

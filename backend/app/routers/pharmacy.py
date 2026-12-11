@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -16,7 +17,7 @@ from ..regulatory import current_config
 from ..schemas import (RESERVED_SLUGS, SENSITIVE_PROFILE_FIELDS, LicenceIn, LicenceOut, PharmacistIn, PharmacistOut, PharmacyCreate,
                        PharmacyUpdate, TeamMemberIn)
 from ..security import hash_secret
-from ..services import qr
+from ..services import plans, qr
 from ..services.common import audit, slugify
 from ..services.notify import DEFAULT_PREFS
 from ..services.publishing import latest_publication, preview
@@ -53,6 +54,8 @@ def pharmacy_dict(db: Session, ctx_tenant: Tenant) -> dict:
         "latitude": float(ph.latitude) if ph.latitude is not None else None,
         "longitude": float(ph.longitude) if ph.longitude is not None else None,
         "logo_document_id": str(ph.logo_document_id) if ph.logo_document_id else None,
+        "theme": ph.theme,
+        "plan": plans.plan_summary(db, ctx_tenant.id),
         "licences": [LicenceOut.model_validate(x).model_dump(mode="json") for x in lic],
         "pharmacists": [PharmacistOut.model_validate(x).model_dump(mode="json") for x in pharmacists],
     }
@@ -137,6 +140,28 @@ def dashboard(ctx: TenantContext = Depends(get_tenant_context), db: Session = De
         "unread_notifications": db.scalar(select(func.count()).select_from(Notification).where(
             Notification.tenant_id == ctx.tenant_id, Notification.read_at.is_(None))),
     }
+
+
+# ------------------------------------------------------------------ public page theme (Premium)
+class ThemeIn(BaseModel):
+    primary: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    accent: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    header_style: str = Field("solid", pattern="^(solid|gradient)$")
+    banner_text: str | None = Field(None, max_length=140)
+
+
+@router.put("/me/theme")
+def put_theme(request: Request, body: ThemeIn | None = None, ctx: TenantContext = Depends(require_owner),
+              db: Session = Depends(get_db)):
+    """Set (or clear, with a null body) the public page theme. Needs a current Premium plan."""
+    if body is not None and not plans.features(db, ctx.tenant_id)["custom_theme"]:
+        raise HTTPException(402, detail={"code": "plan_required",
+                                         "message": "Custom themes are part of the Premium plan."})
+    ph = _pharmacy(db, ctx.tenant_id)
+    ph.theme = body.model_dump() if body else None
+    audit(db, "pharmacy.theme_updated", actor=ctx.user, tenant_id=ctx.tenant_id, request=request)
+    db.commit()
+    return {"theme": ph.theme}
 
 
 # ------------------------------------------------------------------ licences & pharmacists
@@ -435,3 +460,10 @@ def remove_team_member(user_id: uuid.UUID, request: Request, ctx: TenantContext 
     audit(db, "team.removed", actor=ctx.user, tenant_id=ctx.tenant_id, entity="user", entity_id=user_id, request=request)
     db.commit()
     return _team(db, ctx.tenant_id)
+
+
+@router.get("/me/compliance")
+def compliance(ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
+    """Checklist against the reported UP FSDA rules. A self-check aid, not a certificate."""
+    from ..services.compliance import checklist
+    return checklist(db, ctx.tenant)

@@ -2,12 +2,12 @@
 
 Multi-tenant SaaS for retail medical stores in Uttar Pradesh. Every pharmacy gets:
 
-- a public page (`dawayein.in/<slug>`) showing its drug licence, registered pharmacist, premises and a **weekly-published medicine stock list**
+- a server-rendered public website (`dawayein.in/<slug>`, with `/stock`, `/updates` and `/counter` pages) showing its drug licence, registered pharmacist, premises and a **weekly-published medicine stock list**. Medicine prices are hidden by default (`public_prices_enabled` in the regulatory config)
 - a permanent counter QR code
 - an Android app and web dashboard to manage it all
 
-> ⚠️ **Not legal advice and not a compliance guarantee.** The UP FSDA requirements built into this platform are taken from *news reports*
-> of circular FSDA/OC/2026-27/3208. They have not been checked against the original order. See [docs/compliance/UP-FSDA-findings.md](docs/compliance/UP-FSDA-findings.md).
+> ⚠️ **Not legal advice and not a compliance guarantee.** The UP FSDA requirements built into this platform are taken from *news reports
+> and district notices* about the order of 1 Oct 2026 (circular FSDA/OC/2026-27/3208, in force 1 Nov 2026). The order text itself has not been seen. See [docs/compliance/UP-FSDA-findings.md](docs/compliance/UP-FSDA-findings.md).
 > All regulatory rules are configurable (`/admin/regulatory`), so they can be corrected once the circular is verified.
 
 | Folder | What |
@@ -61,4 +61,4 @@ The demo page shows a "DEMO PAGE" banner. Before going live, replace the licence
 - A reminder never counts as an update. The public page shows *current / due / overdue / never* and never presents stale stock as fresh.
 - Tenant isolation is enforced in the backend for every query, and the tests cover it.
 
-More detail is in [docs/architecture.md](docs/architecture.md) and [infrastructure/DEPLOY.md](infrastructure/DEPLOY.md).
+More detail is in [docs/architecture.md](docs/architecture.md), [docs/billing.md](docs/billing.md) (plans, payments, public prices) and [infrastructure/DEPLOY.md](infrastructure/DEPLOY.md).
