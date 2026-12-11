@@ -27,7 +27,22 @@ Demo login: mobile `9000000001`. In development the OTP is shown on screen.
 
 ## Build an installable APK
 
-**Option A: cloud build (easiest, no Android SDK needed)**
+**Quickest: one command (cloud build, no Android SDK needed)**
+
+```bash
+cd android
+npm install
+npx eas-cli@latest login        # free Expo account, first time only
+npx eas-cli@latest init         # first time only: links the project and fills extra.eas.projectId
+npx eas-cli@latest build -p android --profile apk
+```
+
+When the build finishes (about 10 to 15 minutes) EAS prints a link and a QR code. Open it on the phone,
+download the `.apk` and install it (allow "Install unknown apps" for your browser). The `apk` profile points
+the app at the live API, `https://dawayein.vercel.app`. To use another backend, change `EXPO_PUBLIC_API_BASE`
+in `eas.json`.
+
+**Option A: cloud build script**
 
 ```bash
 bash scripts/build-cloud.sh apk      # prints a download link / QR for the APK

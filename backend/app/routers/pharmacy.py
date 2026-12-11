@@ -1,4 +1,5 @@
 import uuid
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
@@ -9,11 +10,13 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import Principal, TenantContext, get_principal, get_tenant_context, require_owner
 from ..freshness import freshness
-from ..models import (DocumentStorage, Medicine, Notification, NotificationPreference, OperationalInventory,
-                      Pharmacist, Pharmacy, PharmacyLicence, Subscription, Tenant, UserTenantRole)
+from ..models import (AuthSession, DocumentStorage, Medicine, MedicineBatch, Notification, NotificationPreference,
+                      OperationalInventory, Pharmacist, Pharmacy, PharmacyLicence, PlatformAuditLog, StockImport,
+                      StockPublication, Subscription, Tenant, User, UserTenantRole)
 from ..regulatory import current_config
 from ..schemas import (RESERVED_SLUGS, SENSITIVE_PROFILE_FIELDS, LicenceIn, LicenceOut, PharmacistIn, PharmacistOut, PharmacyCreate,
-                       PharmacyUpdate)
+                       PharmacyUpdate, TeamMemberIn)
+from ..security import hash_secret
 from ..services import plans, qr
 from ..services.common import audit, slugify
 from ..services.notify import DEFAULT_PREFS
@@ -308,6 +311,155 @@ def put_prefs(prefs: dict[str, bool], ctx: TenantContext = Depends(get_tenant_co
 def readiness(ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
     pv = preview(db, ctx.tenant, ctx.user)
     return {"issues": pv["issues"], "can_publish": pv["can_publish"]}
+
+
+@router.post("/me/notifications/read-all")
+def read_all(ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
+    now = datetime.now(timezone.utc)
+    n = 0
+    for x in db.scalars(select(Notification).where(Notification.tenant_id == ctx.tenant_id, Notification.read_at.is_(None))):
+        x.read_at = now
+        n += 1
+    db.commit()
+    return {"marked": n}
+
+
+# ------------------------------------------------------------------ insights for the owner dashboard
+def _week_start(d: datetime) -> date:
+    d = d.astimezone(timezone.utc).date()
+    return d - timedelta(days=d.weekday())
+
+
+@router.get("/me/insights")
+def insights(weeks: int = 12, ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
+    """Everything the owner dashboard shows besides the headline numbers."""
+    weeks = max(4, min(weeks, 52))
+    now = datetime.now(timezone.utc)
+    this_week = _week_start(now)
+    starts = [this_week - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
+    pubs = db.scalars(select(StockPublication).where(StockPublication.tenant_id == ctx.tenant_id,
+                                                     StockPublication.published_at >= datetime.combine(starts[0], datetime.min.time(), timezone.utc))
+                      ).all()
+    by_week: dict[date, list] = {}
+    for x in pubs:
+        by_week.setdefault(_week_start(x.published_at), []).append(x)
+    joined = _week_start(ctx.tenant.created_at)
+    timeline = [{"week": w.isoformat(), "published": bool(by_week.get(w)), "count": len(by_week.get(w, [])),
+                 "before_joining": w < joined,
+                 "items": max((p.item_count for p in by_week.get(w, [])), default=0)} for w in starts]
+    streak = 0
+    for w in reversed(timeline[:-1] if not timeline[-1]["published"] else timeline):
+        if not w["published"]:
+            break
+        streak += 1
+
+    rows = db.execute(select(Medicine, OperationalInventory).join(OperationalInventory, OperationalInventory.medicine_id == Medicine.id)
+                      .where(Medicine.tenant_id == ctx.tenant_id, Medicine.deleted_at.is_(None))).all()
+    low = sorted(((m, i) for m, i in rows if i.status == "low_stock"), key=lambda r: r[1].quantity)
+    out = [(m, i) for m, i in rows if i.status == "out_of_stock"]
+    item = lambda m, i: {"id": str(m.id), "name": m.name, "strength": m.strength, "manufacturer": m.manufacturer,  # noqa: E731
+                         "quantity": i.quantity, "threshold": i.low_stock_threshold, "status": i.status}
+    forms: dict[str, int] = {}
+    makers: dict[str, int] = {}
+    for m, _ in rows:
+        forms[(m.dosage_form or "Other").strip().title()] = forms.get((m.dosage_form or "Other").strip().title(), 0) + 1
+        if m.manufacturer:
+            makers[m.manufacturer.strip()] = makers.get(m.manufacturer.strip(), 0) + 1
+    horizon = date.today() + timedelta(days=90)
+    exp = db.execute(select(MedicineBatch, Medicine.name).join(Medicine, Medicine.id == MedicineBatch.medicine_id)
+                     .where(MedicineBatch.tenant_id == ctx.tenant_id, MedicineBatch.deleted_at.is_(None),
+                            Medicine.deleted_at.is_(None), MedicineBatch.quantity > 0,
+                            MedicineBatch.expiry_date.is_not(None), MedicineBatch.expiry_date <= horizon)
+                     .order_by(MedicineBatch.expiry_date).limit(50)).all()
+    activity = db.execute(select(PlatformAuditLog, User.full_name).outerjoin(User, User.id == PlatformAuditLog.actor_user_id)
+                          .where(PlatformAuditLog.tenant_id == ctx.tenant_id)
+                          .order_by(PlatformAuditLog.created_at.desc()).limit(10)).all()
+    lic = db.scalars(select(PharmacyLicence).where(PharmacyLicence.tenant_id == ctx.tenant_id,
+                                                   PharmacyLicence.deleted_at.is_(None))).first()
+    sub = db.scalars(select(Subscription).where(Subscription.tenant_id == ctx.tenant_id)).first()
+    pv = preview(db, ctx.tenant, ctx.user)
+    return {
+        "timeline": timeline, "streak_weeks": streak,
+        "weeks_published": sum(1 for w in timeline if w["published"]),
+        "weeks": sum(1 for w in timeline if not w["before_joining"]),
+        "low_stock": [item(m, i) for m, i in low[:15]], "low_stock_count": len(low),
+        "out_of_stock": [item(m, i) for m, i in out[:15]], "out_of_stock_count": len(out),
+        "expiring": [{"medicine_id": str(b.medicine_id), "name": n, "batch_number": b.batch_number,
+                      "expiry_date": b.expiry_date.isoformat(), "quantity": b.quantity,
+                      "expired": b.expiry_date < date.today()} for b, n in exp],
+        "dosage_forms": sorted(({"label": k, "count": v} for k, v in forms.items()), key=lambda x: -x["count"])[:8],
+        "top_manufacturers": sorted(({"label": k, "count": v} for k, v in makers.items()), key=lambda x: -x["count"])[:8],
+        "recent_activity": [{"action": a.action, "actor": n, "detail": a.detail, "created_at": a.created_at.isoformat()}
+                            for a, n in activity],
+        "readiness": {"issues": pv["issues"], "can_publish": pv["can_publish"]},
+        "licence_valid_until": lic.valid_until.isoformat() if lic and lic.valid_until else None,
+        "imports_last_30d": db.scalar(select(func.count()).select_from(StockImport).where(
+            StockImport.tenant_id == ctx.tenant_id, StockImport.created_at >= now - timedelta(days=30))),
+        "subscription": {"plan": sub.plan, "status": sub.status,
+                         "current_period_end": sub.current_period_end.isoformat() if sub.current_period_end else None}
+        if sub else None,
+    }
+
+
+@router.get("/me/activity")
+def activity(limit: int = 100, offset: int = 0, ctx: TenantContext = Depends(require_owner), db: Session = Depends(get_db)):
+    rows = db.execute(select(PlatformAuditLog, User.full_name).outerjoin(User, User.id == PlatformAuditLog.actor_user_id)
+                      .where(PlatformAuditLog.tenant_id == ctx.tenant_id)
+                      .order_by(PlatformAuditLog.created_at.desc()).offset(max(0, offset)).limit(max(1, min(limit, 200)))).all()
+    return [{"action": a.action, "actor": n, "entity": a.entity, "detail": a.detail, "created_at": a.created_at.isoformat()}
+            for a, n in rows]
+
+
+# ------------------------------------------------------------------ team
+def _team(db: Session, tenant_id) -> list[dict]:
+    rows = db.execute(select(User, UserTenantRole.role).join(UserTenantRole, UserTenantRole.user_id == User.id)
+                      .where(UserTenantRole.tenant_id == tenant_id).order_by(UserTenantRole.created_at)).all()
+    ids = [u.id for u, _ in rows]
+    last = dict(db.execute(select(AuthSession.user_id, func.max(AuthSession.last_used_at))
+                           .where(AuthSession.user_id.in_(ids)).group_by(AuthSession.user_id)).all()) if ids else {}
+    return [{"user_id": str(u.id), "full_name": u.full_name, "mobile": u.mobile, "role": r, "is_active": u.is_active,
+             "last_seen_at": last[u.id].isoformat() if u.id in last else None} for u, r in rows]
+
+
+@router.get("/me/team")
+def team(ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
+    return _team(db, ctx.tenant_id)
+
+
+@router.post("/me/team", status_code=201)
+def add_team_member(body: TeamMemberIn, request: Request, ctx: TenantContext = Depends(require_owner),
+                    db: Session = Depends(get_db)):
+    """Give another person access. Staff can edit stock but only owners can publish or change the profile."""
+    u = db.scalars(select(User).where(User.mobile == body.mobile)).first()
+    if u is None:
+        if not body.password:
+            raise HTTPException(422, detail={"code": "password_required",
+                                             "message": "Set a starting password for this new user"})
+        u = User(mobile=body.mobile, full_name=body.full_name, password_hash=hash_secret(body.password))
+        db.add(u)
+        db.flush()
+    elif db.scalar(select(UserTenantRole.id).where(UserTenantRole.user_id == u.id, UserTenantRole.tenant_id == ctx.tenant_id)):
+        raise HTTPException(409, detail={"code": "already_member", "message": "This person already has access"})
+    db.add(UserTenantRole(user_id=u.id, tenant_id=ctx.tenant_id, role=body.role))
+    audit(db, "team.added", actor=ctx.user, tenant_id=ctx.tenant_id, entity="user", entity_id=u.id,
+          detail={"role": body.role, "mobile_last4": body.mobile[-4:]}, request=request)
+    db.commit()
+    return _team(db, ctx.tenant_id)
+
+
+@router.delete("/me/team/{user_id}")
+def remove_team_member(user_id: uuid.UUID, request: Request, ctx: TenantContext = Depends(require_owner),
+                       db: Session = Depends(get_db)):
+    if user_id == ctx.user.id:
+        raise HTTPException(400, detail={"code": "self_remove", "message": "You cannot remove yourself"})
+    r = db.scalars(select(UserTenantRole).where(UserTenantRole.user_id == user_id,
+                                                UserTenantRole.tenant_id == ctx.tenant_id)).first()
+    if r is None:
+        raise HTTPException(404, detail={"code": "not_found", "message": "Not a member"})
+    db.delete(r)
+    audit(db, "team.removed", actor=ctx.user, tenant_id=ctx.tenant_id, entity="user", entity_id=user_id, request=request)
+    db.commit()
+    return _team(db, ctx.tenant_id)
 
 
 @router.get("/me/compliance")

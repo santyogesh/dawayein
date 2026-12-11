@@ -331,6 +331,33 @@ class VerifyIn(BaseModel):
     note: str | None = None
 
 
+class AdminUserPatch(BaseModel):
+    is_active: bool | None = None
+    is_super_admin: bool | None = None
+    full_name: str | None = Field(default=None, max_length=120)
+
+
+class AnnouncementIn(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    body: str = Field(min_length=3, max_length=2000)
+    tenant_ids: list[uuid.UUID] | None = None
+    status: Literal["active", "rejected", "suspended", "pending_verification"] | None = None
+    district: str | None = None
+    only_overdue: bool = False
+
+
+class TeamMemberIn(BaseModel):
+    mobile: str
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+    role: Literal["owner", "staff"] = "staff"
+
+    @field_validator("mobile")
+    @classmethod
+    def _m(cls, v):
+        return normalize_mobile(v)
+
+
 class RegulatoryConfigIn(BaseModel):
     config: dict
     change_note: str = Field(min_length=5)

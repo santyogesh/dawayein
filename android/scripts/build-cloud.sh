@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 npx --yes eas-cli@latest whoami >/dev/null 2>&1 || npx --yes eas-cli@latest login
 if grep -q REPLACE_WITH_EAS_PROJECT_ID app.json; then npx --yes eas-cli@latest init --non-interactive --force; fi
 case "${1:-apk}" in
-  apk) npx --yes eas-cli@latest build -p android --profile preview ;;
+  apk) npx --yes eas-cli@latest build -p android --profile apk ;;
   aab) npx --yes eas-cli@latest build -p android --profile production ;;
   submit) npx --yes eas-cli@latest submit -p android --profile production --latest ;;
   *) echo "usage: $0 apk|aab|submit"; exit 1 ;;

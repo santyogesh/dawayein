@@ -36,6 +36,25 @@ def create(body: MedicineIn, ctx: TenantContext = Depends(get_tenant_context), d
     return to_item(m)
 
 
+@router.get("/export.csv")
+def export_csv(ctx: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)):
+    """Current operational stock in the same columns as the import template, so it can be edited and re-uploaded."""
+    import csv
+    import io
+    from ..models import Medicine, OperationalInventory
+    cols = ("name", "brand_name", "generic_name", "composition", "strength", "dosage_form", "pack_size",
+            "manufacturer", "barcode", "mrp", "quantity")
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(cols)
+    rows = db.execute(select(Medicine, OperationalInventory).join(OperationalInventory, OperationalInventory.medicine_id == Medicine.id)
+                      .where(Medicine.tenant_id == ctx.tenant_id, Medicine.deleted_at.is_(None)).order_by(Medicine.name)).all()
+    for m, inv in rows:
+        w.writerow([getattr(m, c) for c in cols[:10]] + [inv.quantity])
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{ctx.tenant.slug}-stock.csv"'})
+
+
 @router.get("/import/template.csv")
 def template():
     body = ",".join(importer.TEMPLATE_HEADER) + "\n" + ",".join(importer.TEMPLATE_EXAMPLE) + "\n"
