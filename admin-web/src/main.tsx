@@ -3,13 +3,14 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Bell, Building2, ClipboardCheck, FileUp, History, LayoutDashboard, LogOut, Package, Pill, QrCode, Settings,
-  ShieldCheck, Upload,
+  Bell, Building2, ClipboardCheck, CreditCard, FileUp, History, IndianRupee, LayoutDashboard, LogOut, Package, Pill,
+  QrCode, Settings, ShieldCheck, SlidersHorizontal, Upload,
 } from 'lucide-react'
 import './index.css'
 import { api, auth } from './api'
 import Login from './pages/Login'
 import { Dashboard, Imports, Inventory, Notifications, Onboard, Profile, PublishPage, PublishHistory, QrPage, AccountSettings } from './pages/owner'
+import { AdminPayments, AdminSettings, Billing } from './pages/billing'
 import { AdminCompliance, AdminOverview, AdminRegulatory, AdminTenant, AdminTenants } from './pages/admin'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000 } } })
@@ -32,11 +33,13 @@ function Shell() {
   const ownerLinks = [
     ['/', 'Dashboard', LayoutDashboard], ['/inventory', 'Medicines', Package], ['/import', 'Bulk upload', FileUp],
     ['/publish', 'Publish stock', Upload], ['/history', 'Publications', History], ['/profile', 'Pharmacy profile', Building2],
-    ['/qr', 'QR code', QrCode], ['/notifications', 'Notifications', Bell], ['/settings', 'Account', Settings],
+    ['/qr', 'QR code', QrCode], ['/notifications', 'Notifications', Bell], ['/billing', 'Plan & payment', CreditCard],
+    ['/settings', 'Account', Settings],
   ] as const
   const adminLinks = [
     ['/admin', 'Platform overview', ShieldCheck], ['/admin/tenants', 'Pharmacies', Building2],
     ['/admin/compliance', 'Compliance', ClipboardCheck], ['/admin/regulatory', 'Regulatory config', Settings],
+    ['/admin/payments', 'Payments', IndianRupee], ['/admin/settings', 'Platform settings', SlidersHorizontal],
   ] as const
   const link = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-brand-soft font-semibold text-brand-dark' : 'text-gray-700 hover:bg-gray-100'}`
@@ -88,11 +91,14 @@ createRoot(document.getElementById('root')!).render(
             <Route path="qr" element={<QrPage />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="settings" element={<AccountSettings />} />
+            <Route path="billing" element={<Billing />} />
             <Route path="admin" element={<AdminOverview />} />
             <Route path="admin/tenants" element={<AdminTenants />} />
             <Route path="admin/tenants/:id" element={<AdminTenant />} />
             <Route path="admin/compliance" element={<AdminCompliance />} />
             <Route path="admin/regulatory" element={<AdminRegulatory />} />
+            <Route path="admin/payments" element={<AdminPayments />} />
+            <Route path="admin/settings" element={<AdminSettings />} />
           </Route>
         </Routes>
       </BrowserRouter>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0F7B5F">
+<meta name="theme-color" content="{{ theme.primary if theme else '#0F7B5F' }}">
 <title>{% block title %}{{ ph.name }}{% endblock %} | {{ ph.name }}{% if ph.locality %}, {{ ph.locality }}{% endif %}</title>
 <meta name="description" content="{{ ph.name }}: drug licence, registered pharmacist and weekly medicine stock list. {{ ph.address_line or '' }}">
 <link rel="canonical" href="{{ url }}{% block canon %}{% endblock %}">
@@ -39,6 +39,9 @@ form.f input{flex:1 1 220px}.btn{display:inline-block;background:var(--g);color:
 .pager{display:flex;gap:8px;align-items:center;margin-top:12px}
 footer{font-size:13px;color:var(--m);padding:16px 0 32px;border-top:1px solid var(--b)}
 @media print{nav.tabs,.noprint,form.f,.pager{display:none!important}body{background:#fff}header{background:#fff;color:#000}}
+{% if theme %}:root{--g:{{ theme.primary }};--gd:color-mix(in srgb,{{ theme.primary }} 75%,black)}
+{% if theme.header_style == 'gradient' %}header{background:linear-gradient(135deg,{{ theme.primary }},{{ theme.accent or theme.primary }})}{% endif %}
+.banner{margin:12px 0 0;background:rgba(255,255,255,.15);border-radius:8px;padding:8px 12px;font-weight:600;font-size:15px}{% endif %}
 {% block style %}{% endblock %}
 </style>
 </head>
@@ -49,6 +52,7 @@ footer{font-size:13px;color:var(--m);padding:16px 0 32px;border-top:1px solid va
   <div class="wrap">
     <h1>{{ ph.name }}</h1>
     <p>{{ ph.address_line or '' }}{% if ph.district and ph.district not in (ph.address_line or '') %}, {{ ph.district }}{% endif %}{% if ph.pincode and ph.pincode not in (ph.address_line or '') %} {{ ph.pincode }}{% endif %}</p>
+    {% if theme and theme.banner_text %}<p class="banner">{{ theme.banner_text }}</p>{% endif %}
     <nav class="tabs" aria-label="Pharmacy pages">
       <a href="{{ base }}" class="{{ 'on' if active == 'home' }}">Licence &amp; pharmacist</a>
       <a href="{{ base }}/stock" class="{{ 'on' if active == 'stock' }}">Stock list</a>

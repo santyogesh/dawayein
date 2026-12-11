@@ -25,6 +25,7 @@ from ..db import get_db
 from ..freshness import freshness
 from ..models import Pharmacist, Pharmacy, PharmacyLicence, PublishedInventory, StockPublication, Tenant
 from ..regulatory import current_config, merged_with_defaults, public_price_fields
+from ..services import plans
 from ..schemas import RESERVED_SLUGS, SLUG_RE
 from ..services import qr
 from ..services.publishing import latest_publication
@@ -79,7 +80,9 @@ def _ctx(db: Session, slug: str) -> dict:
             "fresh": freshness(pub.published_at if pub else None, cfg), "url": qr.pharmacy_url(t.slug),
             "base": f"/{t.slug}", "src": cfg["source"],
             "price_fields": pf, "show_ptr": "ptr" in pf, "show_ptc": bool(pf & {"ptc", "mrp"}),
-            "show_mrp": "mrp" in pf}
+            "show_mrp": "mrp" in pf,
+            # Premium plan: the pharmacy's own colours and banner line (validated hex colours, see ThemeIn)
+            "theme": ph.theme if ph.theme and plans.features(db, t.id)["custom_theme"] else None}
 
 
 def _not_found(request: Request) -> HTMLResponse:

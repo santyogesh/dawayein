@@ -61,4 +61,4 @@ The demo page shows a "DEMO PAGE" banner. Before going live, replace the licence
 - A reminder never counts as an update. The public page shows *current / due / overdue / never* and never presents stale stock as fresh.
 - Tenant isolation is enforced in the backend for every query, and the tests cover it.
 
-More detail is in [docs/architecture.md](docs/architecture.md) and [infrastructure/DEPLOY.md](infrastructure/DEPLOY.md).
+More detail is in [docs/architecture.md](docs/architecture.md), [docs/billing.md](docs/billing.md) (plans, payments, public prices) and [infrastructure/DEPLOY.md](infrastructure/DEPLOY.md).

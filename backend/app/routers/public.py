@@ -13,6 +13,7 @@ from ..freshness import freshness
 from ..models import (DocumentStorage, Pharmacist, Pharmacy, PharmacyLicence, PublishedInventory, StockPublication,
                       Tenant)
 from ..regulatory import current_config, merged_with_defaults, public_price_fields
+from ..services import plans
 from ..services.publishing import latest_publication
 from ..services.qr import pharmacy_url
 from ..services.storage import get_storage
@@ -38,6 +39,12 @@ def regulatory_config(db: Session = Depends(get_db)):
     return {"version": row.version, "config": row.config}
 
 
+@router.get("/plans")
+def public_plans():
+    """Plan names, prices and features for the pricing page."""
+    return plans.public_plans()
+
+
 @router.get("/pharmacies/{slug}")
 def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
     t = _tenant(db, slug)
@@ -51,6 +58,7 @@ def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
     licences = db.scalars(select(PharmacyLicence).where(PharmacyLicence.tenant_id == t.id,
                                                         PharmacyLicence.deleted_at.is_(None))
                           .order_by(PharmacyLicence.created_at)).all()
+    theme = ph.theme if ph.theme and plans.features(db, t.id)["custom_theme"] else None
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return {
         "slug": t.slug, "url": pharmacy_url(t.slug), "is_demo": ph.is_demo, "category": t.category,
@@ -83,6 +91,7 @@ def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
         "regulatory_source": cfg["source"],
         "pages": {"disclosure": pharmacy_url(t.slug), "stock": pharmacy_url(t.slug) + "/stock",
                   "updates": pharmacy_url(t.slug) + "/updates", "counter": pharmacy_url(t.slug) + "/counter"},
+        "theme": theme,
         "disclaimer": "Information is provided by the pharmacy. Listing on Dawayein does not certify regulatory "
                       "compliance. Availability is as of the last published date; please call to confirm.",
     }
@@ -118,6 +127,7 @@ def stock(slug: str, response: Response, q: str | None = None, manufacturer: str
                       .distinct().order_by(PublishedInventory.manufacturer)).all()
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return {
+        "show_prices": bool(pf),
         "publication": {"version": pub.version, "published_at": pub.published_at.isoformat(),
                         "item_count": pub.item_count},
         "items": [{"name": r.name, "brand_name": r.brand_name, "generic_name": r.generic_name,

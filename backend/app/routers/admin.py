@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas
 from sqlalchemy import func, or_, select, text
@@ -14,10 +15,11 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import Principal, require_super_admin
 from ..freshness import freshness
-from ..models import (DocumentStorage, Medicine, Pharmacist, Pharmacy, PharmacyLicence, PlatformAuditLog,
+from ..models import (DocumentStorage, Medicine, Payment, Pharmacist, Pharmacy, PharmacyLicence, PlatformAuditLog,
                       StockImport, StockPublication, Subscription, Tenant)
-from ..regulatory import current_config, new_version
+from ..regulatory import current_config, merged_with_defaults, new_version
 from ..schemas import RegulatoryConfigIn, TenantStatusIn, VerifyIn
+from ..services import payments, plans
 from ..services.common import audit
 from ..services.storage import get_storage
 
@@ -274,6 +276,8 @@ def update_subscription(tenant_id: uuid.UUID, body: dict, p: Principal = Depends
     s = db.scalars(select(Subscription).where(Subscription.tenant_id == tenant_id)).first()
     if s is None:
         raise HTTPException(404, detail={"code": "not_found", "message": "No subscription"})
+    if "plan" in body and body["plan"] not in (*plans.PLANS, "trial"):
+        raise HTTPException(422, detail={"code": "bad_plan", "message": "plan must be trial, base or premium"})
     for k in ("plan", "status", "payment_status", "feature_limits"):
         if k in body:
             setattr(s, k, body[k])
@@ -310,3 +314,79 @@ def audit_logs(tenant_id: uuid.UUID | None = None, limit: int = Query(100, le=50
         q = q.where(PlatformAuditLog.tenant_id == tenant_id)
     return [{"action": a.action, "tenant_id": str(a.tenant_id) if a.tenant_id else None, "entity": a.entity,
              "detail": a.detail, "created_at": a.created_at.isoformat()} for a in db.scalars(q)]
+
+
+# ------------------------------------------------------------------ payments
+@router.get("/payments")
+def list_payments(status: str | None = Query(None, pattern="^(created|pending|paid|failed|cancelled)$"),
+                  db: Session = Depends(get_db)):
+    q = (select(Payment, Pharmacy.name, Tenant.slug).join(Pharmacy, Pharmacy.tenant_id == Payment.tenant_id)
+         .join(Tenant, Tenant.id == Payment.tenant_id).order_by(Payment.created_at.desc()).limit(300))
+    if status:
+        q = q.where(Payment.status == status)
+    paid = db.execute(select(Payment.plan, func.count(), func.sum(Payment.amount_paise))
+                      .where(Payment.status == "paid").group_by(Payment.plan)).all()
+    return {
+        "items": [{**payments.payment_out(p), "tenant_id": str(p.tenant_id), "pharmacy": n, "slug": slug}
+                  for p, n, slug in db.execute(q).all()],
+        "revenue": {plan: {"count": c, "amount_inr": (amt or 0) / 100} for plan, c, amt in paid},
+        "awaiting_review": db.scalar(select(func.count()).select_from(Payment).where(Payment.status == "pending")),
+    }
+
+
+class PaymentReviewIn(BaseModel):
+    note: str | None = Field(None, max_length=300)
+    reference: str | None = Field(None, max_length=60)
+
+
+@router.post("/payments/{pid}/mark-paid")
+def admin_mark_paid(pid: uuid.UUID, body: PaymentReviewIn, request: Request,
+                    p: Principal = Depends(require_super_admin), db: Session = Depends(get_db)):
+    pay = db.get(Payment, pid)
+    if pay is None:
+        raise HTTPException(404, detail={"code": "not_found", "message": "Payment not found"})
+    payments.mark_paid(db, pay, provider_payment_id=body.reference, reviewer_id=p.user.id, note=body.note)
+    audit(db, "payment.marked_paid", actor=p.user, tenant_id=pay.tenant_id, entity="payment", entity_id=pay.id,
+          detail={"plan": pay.plan, "reference": pay.provider_payment_id}, request=request)
+    db.commit()
+    return payments.payment_out(pay)
+
+
+@router.post("/payments/{pid}/reject")
+def admin_reject(pid: uuid.UUID, body: PaymentReviewIn, request: Request,
+                 p: Principal = Depends(require_super_admin), db: Session = Depends(get_db)):
+    pay = db.get(Payment, pid)
+    if pay is None:
+        raise HTTPException(404, detail={"code": "not_found", "message": "Payment not found"})
+    payments.mark_failed(db, pay, reviewer_id=p.user.id, note=body.note)
+    audit(db, "payment.rejected", actor=p.user, tenant_id=pay.tenant_id, entity="payment", entity_id=pay.id,
+          detail={"note": body.note}, request=request)
+    db.commit()
+    return payments.payment_out(pay)
+
+
+# ------------------------------------------------------------------ platform settings
+# A simple switch board over the versioned regulatory config, so flipping one setting
+# does not need editing the whole JSON. Each change is a new regulatory config version.
+SETTINGS = {"public_show_prices": "public_prices_enabled"}
+
+
+@router.get("/settings")
+def get_settings_(db: Session = Depends(get_db)):
+    cfg = merged_with_defaults(current_config(db).config)
+    return {k: bool(cfg.get(v, False)) for k, v in SETTINGS.items()}
+
+
+@router.patch("/settings")
+def patch_settings(body: dict, request: Request, p: Principal = Depends(require_super_admin),
+                   db: Session = Depends(get_db)):
+    if not body or any(k not in SETTINGS or not isinstance(v, bool) for k, v in body.items()):
+        raise HTTPException(422, detail={"code": "bad_setting", "message": "Unknown or invalid setting"})
+    cfg = merged_with_defaults(current_config(db).config)
+    new = {**cfg, **{SETTINGS[k]: v for k, v in body.items()}}
+    if new != cfg:
+        note = "; ".join(f"{SETTINGS[k]} -> {v}" for k, v in body.items())
+        row = new_version(db, new, f"Platform settings: {note}", p.user.id)
+        audit(db, "platform_settings.updated", actor=p.user, detail={**body, "version": row.version}, request=request)
+        db.commit()
+    return get_settings_(db)

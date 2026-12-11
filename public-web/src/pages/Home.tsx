@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Pill, Search } from 'lucide-react'
 
 export default function Home() {
@@ -26,6 +27,9 @@ export default function Home() {
         </button>
       </form>
       <p className="mt-6 text-sm text-gray-500">Scan the QR code at the pharmacy counter to open its page directly.</p>
+      <p className="mt-10 text-sm text-gray-600">
+        Own a medical store? <Link to="/pricing" className="font-semibold text-accent">See plans from ₹1,000 a year</Link>
+      </p>
     </main>
   )
 }

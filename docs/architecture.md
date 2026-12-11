@@ -89,7 +89,7 @@ There are 57 routes, and the OpenAPI spec is in `docs/api/openapi.json`. The liv
 | Imports | `GET /inventory/import/template.csv`; `POST /inventory/import`; `GET /inventory/imports[/{id}]`; `POST /inventory/imports/{id}/confirm|cancel` |
 | Publishing | `POST /stock-publications/preview`; `POST /stock-publications`; `GET /stock-publications/history` |
 | Public | `GET /public/pharmacies/{slug}`, `/public/pharmacies/{slug}/stock`, `/public/images/{id}`, `/public/regulatory-config` |
-| Admin | tenants list/detail/status; verify licence/pharmacist/document/profile; metrics; compliance overview + CSV/PDF report; subscriptions; regulatory config history/update; audit logs |
+| Admin | tenants list/detail/status; verify licence/pharmacist/document/profile; metrics; compliance overview + CSV/PDF report; subscriptions; payments review; platform settings (public prices); regulatory config history/update; audit logs |
 
 Errors always have the shape `{"error": {"code", "message", ...}}`. Lists return `{items, total, page, page_size}`.
 

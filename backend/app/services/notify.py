@@ -17,7 +17,7 @@ from .publishing import latest_publication
 log = logging.getLogger("dawayein.notify")
 
 DEFAULT_PREFS = {"stock_due": True, "stock_overdue": True, "import_failed": True, "verification": True,
-                 "doc_expiry": True}
+                 "doc_expiry": True, "billing": True}
 
 
 def notify(db: Session, tenant_id, kind: str, title: str, body: str, dedupe_key: str) -> Notification | None:

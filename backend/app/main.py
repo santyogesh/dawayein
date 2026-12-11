@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from .config import config_problems, get_settings, storage_problem
-from .routers import admin, auth, cron, inventory, pharmacy, public, publications, site
+from .routers import admin, auth, billing, cron, inventory, pharmacy, public, publications, site
 from .security import verify_storage_signature
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -73,7 +73,7 @@ async def validation_error(_: Request, exc: RequestValidationError):
 
 
 for r in (auth.router, pharmacy.router, inventory.router, publications.router, public.router, admin.router,
-          cron.router):
+          cron.router, billing.router):
     app.include_router(r)
 
 

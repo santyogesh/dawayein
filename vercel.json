@@ -68,6 +68,12 @@
       }
     },
     {
+      "source": "/pricing",
+      "destination": {
+        "service": "public-web"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "backend"
