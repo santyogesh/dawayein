@@ -163,6 +163,7 @@ class Pharmacist(Base, TimestampMixin):
     pharmacy_council: Mapped[str] = mapped_column(String(120), default="Uttar Pradesh State Pharmacy Council")
     qualification: Mapped[str | None] = mapped_column(String(60))
     photo_document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("document_storage.id"))
+    registration_valid_until: Mapped[date | None] = mapped_column(Date)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=True)
     # unverified | pending | verified | rejected. Only an admin can set "verified".
     verification_status: Mapped[str] = mapped_column(String(20), default="unverified")
@@ -431,16 +432,6 @@ class Payment(Base, TimestampMixin):
     period_start: Mapped[date | None] = mapped_column(Date)
     period_end: Mapped[date | None] = mapped_column(Date)
     raw: Mapped[dict] = mapped_column(JSON, default=dict)  # provider payloads, for support
-
-
-class PlatformSetting(Base):
-    """Platform-wide switches an admin can flip without a deploy (see services/platform_settings.py)."""
-
-    __tablename__ = "platform_settings"
-    key: Mapped[str] = mapped_column(String(60), primary_key=True)
-    value: Mapped[dict] = mapped_column(JSON)
-    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class PlatformAuditLog(Base):

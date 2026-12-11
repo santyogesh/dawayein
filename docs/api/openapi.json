@@ -1950,6 +1950,70 @@
                 }
             }
         },
+        "/api/v1/pharmacies/me/compliance": {
+            "get": {
+                "tags": [
+                    "pharmacy"
+                ],
+                "summary": "Compliance",
+                "description": "Checklist against the reported UP FSDA rules. A self-check aid, not a certificate.",
+                "operationId": "compliance_api_v1_pharmacies_me_compliance_get",
+                "parameters": [
+                    {
+                        "name": "x-tenant-id",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "X-Tenant-Id"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/inventory": {
             "get": {
                 "tags": [
@@ -3548,6 +3612,63 @@
                 ],
                 "summary": "Tenant Detail",
                 "operationId": "tenant_detail_api_v1_admin_tenants__tenant_id__get",
+                "parameters": [
+                    {
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Tenant Id"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Authorization"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/tenants/{tenant_id}/compliance": {
+            "get": {
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Tenant Compliance",
+                "operationId": "tenant_compliance_api_v1_admin_tenants__tenant_id__compliance_get",
                 "parameters": [
                     {
                         "name": "tenant_id",
@@ -6168,6 +6289,18 @@
                         ],
                         "title": "Qualification"
                     },
+                    "registration_valid_until": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Registration Valid Until"
+                    },
                     "is_primary": {
                         "type": "boolean",
                         "title": "Is Primary",
@@ -6210,6 +6343,18 @@
                             }
                         ],
                         "title": "Qualification"
+                    },
+                    "registration_valid_until": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Registration Valid Until"
                     },
                     "is_primary": {
                         "type": "boolean",

@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict zExjkg8pSaBv0cXRRJdfFBinCZWclhEC8RbvgBqDJCN0bpO84GaPxDweCwyHBFw
+\restrict Qp7wbLav6hwf7BVHUwzkCVxLHQDhN8EAfvw2KZ1ug3lOHH75groiUKYxJgJ7t88
 
 -- Dumped from database version 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
@@ -302,7 +302,8 @@ CREATE TABLE public.pharmacists (
     verified_at timestamp with time zone,
     deleted_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL
+    updated_at timestamp with time zone NOT NULL,
+    registration_valid_until date
 );
 
 
@@ -340,18 +341,6 @@ CREATE TABLE public.platform_audit_logs (
     detail json NOT NULL,
     ip_address character varying(45),
     created_at timestamp with time zone NOT NULL
-);
-
-
---
--- Name: platform_settings; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.platform_settings (
-    key character varying(60) NOT NULL,
-    value json NOT NULL,
-    updated_by uuid,
-    updated_at timestamp with time zone NOT NULL
 );
 
 
@@ -735,14 +724,6 @@ ALTER TABLE ONLY public.pharmacy_licences
 
 ALTER TABLE ONLY public.platform_audit_logs
     ADD CONSTRAINT platform_audit_logs_pkey PRIMARY KEY (id);
-
-
---
--- Name: platform_settings platform_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_settings
-    ADD CONSTRAINT platform_settings_pkey PRIMARY KEY (key);
 
 
 --
@@ -1327,14 +1308,6 @@ ALTER TABLE ONLY public.platform_audit_logs
 
 
 --
--- Name: platform_settings platform_settings_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.platform_settings
-    ADD CONSTRAINT platform_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id);
-
-
---
 -- Name: publication_audit_logs publication_audit_logs_publication_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1482,5 +1455,5 @@ ALTER TABLE ONLY public.user_tenant_roles
 -- PostgreSQL database dump complete
 --
 
-\unrestrict zExjkg8pSaBv0cXRRJdfFBinCZWclhEC8RbvgBqDJCN0bpO84GaPxDweCwyHBFw
+\unrestrict Qp7wbLav6hwf7BVHUwzkCVxLHQDhN8EAfvw2KZ1ug3lOHH75groiUKYxJgJ7t88
 

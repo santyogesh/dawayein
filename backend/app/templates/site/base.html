@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="{{ theme.primary if theme else '#0F7B5F' }}">
+<title>{% block title %}{{ ph.name }}{% endblock %} | {{ ph.name }}{% if ph.locality %}, {{ ph.locality }}{% endif %}</title>
+<meta name="description" content="{{ ph.name }}: drug licence, registered pharmacist and weekly medicine stock list. {{ ph.address_line or '' }}">
+<link rel="canonical" href="{{ url }}{% block canon %}{% endblock %}">
+<style>
+:root{--g:#0F7B5F;--gd:#0a5a45;--b:#e5e7eb;--m:#4b5563}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;color:#111827;background:#f9fafb}
+a{color:var(--gd)}.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+.demo{background:#fef3c7;color:#78350f;text-align:center;padding:8px;font-weight:600;font-size:14px}
+header{background:var(--g);color:#fff;padding:20px 0 0}header h1{margin:0;font-size:26px;line-height:1.2}
+header p{margin:4px 0 0;opacity:.9;font-size:15px}
+nav.tabs{display:flex;gap:4px;margin-top:16px;overflow-x:auto}
+nav.tabs a{color:#fff;text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;white-space:nowrap;font-weight:600;font-size:15px}
+nav.tabs a.on{background:#f9fafb;color:var(--gd)}
+main{padding:20px 0 40px}
+.card{background:#fff;border:1px solid var(--b);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{margin:0 0 12px;font-size:18px}.hi{color:var(--m);font-weight:400;font-size:14px}
+dl{display:grid;grid-template-columns:minmax(140px,35%) 1fr;gap:6px 12px;margin:0}dt{color:var(--m)}dd{margin:0;font-weight:600;word-break:break-word}
+.grid{display:grid;gap:16px}@media(min-width:700px){.grid.two{grid-template-columns:1fr 1fr}}
+.ph{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}.ph dl{flex:1 1 260px}.ph img,.ph .noimg{width:96px;height:120px;object-fit:cover;border-radius:8px;border:1px solid var(--b);flex-shrink:0}
+.noimg{display:flex;align-items:center;justify-content:center;color:var(--m);font-size:12px;text-align:center;background:#f3f4f6}
+.st{border-radius:12px;padding:14px 16px;margin-bottom:16px;border:1px solid}
+.st.current{background:#ecfdf5;border-color:#a7f3d0;color:#064e3b}.st.due{background:#f0f9ff;border-color:#bae6fd;color:#0c4a6e}
+.st.overdue{background:#fef2f2;border-color:#fecaca;color:#7f1d1d}.st.never{background:#fff;border-color:var(--b)}
+.st strong{display:block;font-size:17px}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;font-weight:600;vertical-align:middle}
+.badge.verified{background:#d1fae5;color:#065f46}.badge.other{background:#f3f4f6;color:#374151}
+table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--b);vertical-align:top}
+th{background:#f3f4f6;font-size:13px;position:sticky;top:0}.tw{overflow-x:auto;border:1px solid var(--b);border-radius:12px}
+.av-available{color:#065f46;font-weight:600}.av-low_stock{color:#92400e;font-weight:600}.av-out_of_stock{color:#991b1b;font-weight:600}
+form.f{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}form.f input,form.f select{font:inherit;padding:10px;border:1px solid #d1d5db;border-radius:8px;min-height:44px}
+form.f input{flex:1 1 220px}.btn{display:inline-block;background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;text-decoration:none;min-height:44px;cursor:pointer}
+.btn.alt{background:#fff;color:var(--gd);border:1px solid var(--g)}.small{font-size:13px;color:var(--m)}
+.pager{display:flex;gap:8px;align-items:center;margin-top:12px}
+footer{font-size:13px;color:var(--m);padding:16px 0 32px;border-top:1px solid var(--b)}
+@media print{nav.tabs,.noprint,form.f,.pager{display:none!important}body{background:#fff}header{background:#fff;color:#000}}
+{% if theme %}:root{--g:{{ theme.primary }};--gd:color-mix(in srgb,{{ theme.primary }} 75%,black)}
+{% if theme.header_style == 'gradient' %}header{background:linear-gradient(135deg,{{ theme.primary }},{{ theme.accent or theme.primary }})}{% endif %}
+.banner{margin:12px 0 0;background:rgba(255,255,255,.15);border-radius:8px;padding:8px 12px;font-weight:600;font-size:15px}{% endif %}
+{% block style %}{% endblock %}
+</style>
+</head>
+<body>
+{% if ph.is_demo %}<div class="demo" role="note">DEMO PAGE: sample data. The licence and pharmacist numbers are not real.</div>{% endif %}
+{% block header %}
+<header>
+  <div class="wrap">
+    <h1>{{ ph.name }}</h1>
+    <p>{{ ph.address_line or '' }}{% if ph.district and ph.district not in (ph.address_line or '') %}, {{ ph.district }}{% endif %}{% if ph.pincode and ph.pincode not in (ph.address_line or '') %} {{ ph.pincode }}{% endif %}</p>
+    {% if theme and theme.banner_text %}<p class="banner">{{ theme.banner_text }}</p>{% endif %}
+    <nav class="tabs" aria-label="Pharmacy pages">
+      <a href="{{ base }}" class="{{ 'on' if active == 'home' }}">Licence &amp; pharmacist</a>
+      <a href="{{ base }}/stock" class="{{ 'on' if active == 'stock' }}">Stock list</a>
+      <a href="{{ base }}/updates" class="{{ 'on' if active == 'updates' }}">Weekly updates</a>
+      <a href="{{ base }}/counter" class="{{ 'on' if active == 'counter' }}">QR code</a>
+    </nav>
+  </div>
+</header>
+{% endblock %}
+<main class="wrap">
+{% block main %}{% endblock %}
+</main>
+<footer class="wrap">
+  <p>Information is provided by the pharmacy itself. Stock is as published on the date shown; please call the pharmacy to confirm.
+  Listing on Dawayein does not certify regulatory compliance.</p>
+  <p>Published under the UP FSDA public disclosure direction ({{ src.reference }}{% if src.order_date %}, dated {{ src.order_date | iso_date }}{% endif %}{% if not src.verified_against_original %}, as reported{% endif %}).
+  Website: <a href="{{ url }}">{{ url.replace('https://', '') }}</a> · Powered by Dawayein</p>
+</footer>
+</body>
+</html>

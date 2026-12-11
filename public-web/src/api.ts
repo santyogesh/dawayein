@@ -31,7 +31,7 @@ export type PublicPharmacy = {
     is_primary: boolean
     verification_status: string
   }[]
-  show_prices?: boolean
+  prices_shown?: string[]
   theme?: { primary: string; accent: string | null; header_style: 'solid' | 'gradient'; banner_text: string | null } | null
   stock: { last_published_at: string | null; version: number | null; item_count: number; available_count: number; freshness: Freshness }
   disclaimer: string

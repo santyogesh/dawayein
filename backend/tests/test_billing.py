@@ -25,7 +25,7 @@ def test_public_prices_hidden_by_default_and_switchable(client):
     assert publish(client, h).status_code == 201
     stock = client.get(f"/api/v1/public/pharmacies/{slug}/stock").json()
     assert stock["show_prices"] is False and stock["items"][0]["mrp"] is None
-    assert client.get(f"/api/v1/public/pharmacies/{slug}").json()["show_prices"] is False
+    assert client.get(f"/api/v1/public/pharmacies/{slug}").json()["prices_shown"] == []
 
     ha = login(client, "9876501999", "Admin")
     make_admin("9876501999")
@@ -34,7 +34,8 @@ def test_public_prices_hidden_by_default_and_switchable(client):
     assert client.patch("/api/v1/admin/settings", headers=h, json={"public_show_prices": True}).status_code == 403
     r = client.patch("/api/v1/admin/settings", headers=ha, json={"public_show_prices": True})
     assert r.status_code == 200 and r.json()["public_show_prices"] is True
-    # the existing snapshot still has the price, so it reappears without re-publishing
+    # prices are only snapshotted while the switch is on, so they appear from the next publication
+    assert publish(client, h).status_code == 201
     assert client.get(f"/api/v1/public/pharmacies/{slug}/stock").json()["items"][0]["mrp"] == "33.60"
 
 
@@ -82,6 +83,8 @@ def test_manual_payment_activates_premium_and_unlocks_daily_and_theme(client, cl
     assert me["current_period_end"] == (date.today() + timedelta(days=364)).isoformat()
     assert client.put("/api/v1/pharmacies/me/theme", headers=h, json=theme).status_code == 200
     assert client.get(f"/api/v1/public/pharmacies/{slug}").json()["theme"]["primary"] == "#7c3aed"
+    page = client.get(f"/{slug}").text
+    assert "--g:#7c3aed" in page and "Open 24x7" in page
 
     add_med(client, h)
     assert publish(client, h).status_code == 201
@@ -93,6 +96,7 @@ def test_manual_payment_activates_premium_and_unlocks_daily_and_theme(client, cl
         db.query(Subscription).one().current_period_end = date.today() - timedelta(days=1)
         db.commit()
     assert client.get(f"/api/v1/public/pharmacies/{slug}").json()["theme"] is None
+    assert "#7c3aed" not in client.get(f"/{slug}").text
     assert client.get("/api/v1/billing/me", headers=h).json()["state"] == "expired"
 
 

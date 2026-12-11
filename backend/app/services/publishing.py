@@ -8,7 +8,7 @@ Concurrency: a per-tenant advisory lock serialises publishes so versions never c
 """
 import hashlib
 import json
-from datetime import timedelta, timezone
+from datetime import date, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -35,7 +35,8 @@ def _public_rows(db: Session, tenant: Tenant, cfg: dict) -> list[dict]:
             "composition": m.composition, "strength": m.strength, "dosage_form": m.dosage_form,
             "pack_size": m.pack_size, "manufacturer": m.manufacturer, "availability": m.inventory.status,
             "mrp": str(m.mrp) if m.mrp is not None and "mrp" in price_fields else None,
-            "selling_price": str(m.selling_price) if m.selling_price is not None and "mrp" in price_fields else None,
+            "selling_price": (str(m.selling_price) if m.selling_price is not None
+                              and price_fields & {"mrp", "ptc"} else None),
             "ptr": str(m.ptr) if m.ptr is not None and "ptr" in price_fields else None,
         })
     return rows
@@ -45,8 +46,19 @@ def _hash(rows: list[dict]) -> str:
     return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
 
 
+_LICENCE_ATTRS = {"licence_number": "licence_number", "licence_form": "licence_form",
+                  "licence_valid_until": "valid_until", "licence_issuing_authority": "issuing_authority"}
+
+
+def _label(f: str) -> str:
+    return f.replace("licence_", "licence ").replace("_", " ")
+
+
 def readiness(db: Session, tenant: Tenant, cfg: dict) -> list[dict]:
-    """Blocking problems: reported-mandatory profile fields that are missing."""
+    """Problems with the public profile.
+
+    reported_mandatory fields block publishing; reported_unconfirmed fields only warn.
+    """
     issues = []
     ph = db.scalars(select(Pharmacy).where(Pharmacy.tenant_id == tenant.id)).first()
     lic = db.scalars(select(PharmacyLicence).where(PharmacyLicence.tenant_id == tenant.id,
@@ -54,22 +66,34 @@ def readiness(db: Session, tenant: Tenant, cfg: dict) -> list[dict]:
     pharmacist = db.scalars(select(Pharmacist).where(Pharmacist.tenant_id == tenant.id, Pharmacist.is_primary,
                                                      Pharmacist.deleted_at.is_(None))).first()
     for f, cls in cfg["pharmacy_fields"].items():
-        if cls != "reported_mandatory":
+        if cls not in ("reported_mandatory", "reported_unconfirmed"):
             continue
-        val = lic.licence_number if f == "licence_number" and lic else getattr(ph, f, None) if ph else None
+        if f in _LICENCE_ATTRS:
+            val = getattr(lic, _LICENCE_ATTRS[f], None) if lic else None
+        else:
+            val = getattr(ph, f, None) if ph else None
         if f == "licence_holder_address" and not val and ph:
             val = ph.address_line  # licence holder may be at the premises
         if not val:
-            issues.append({"code": f"missing_{f}", "message": f"Pharmacy {f.replace('_', ' ')} is missing"})
+            issues.append({"code": f"missing_{f}", "message": f"Pharmacy {_label(f)} is missing",
+                           "blocking": cls == "reported_mandatory"})
+    if lic and lic.valid_until and lic.valid_until < date.today():
+        issues.append({"code": "licence_expired", "message": "The drug licence validity date has passed",
+                       "blocking": False})
     if pharmacist is None:
         issues.append({"code": "missing_pharmacist", "message": "Add the registered pharmacist"})
     else:
         for f, cls in cfg["pharmacist_fields"].items():
-            if cls == "reported_mandatory":
-                v = pharmacist.photo_document_id if f == "photo" else getattr(pharmacist, f, None)
-                if not v:
-                    issues.append({"code": f"missing_pharmacist_{f}",
-                                   "message": f"Pharmacist {f.replace('_', ' ')} is missing", "blocking": f != "photo"})
+            if cls not in ("reported_mandatory", "reported_unconfirmed"):
+                continue
+            v = pharmacist.photo_document_id if f == "photo" else getattr(pharmacist, f, None)
+            if not v:
+                issues.append({"code": f"missing_pharmacist_{f}",
+                               "message": f"Pharmacist {f.replace('_', ' ')} is missing",
+                               "blocking": cls == "reported_mandatory" and f != "photo"})
+        if pharmacist.registration_valid_until and pharmacist.registration_valid_until < date.today():
+            issues.append({"code": "pharmacist_registration_expired",
+                           "message": "The pharmacist's registration validity date has passed", "blocking": False})
     for i in issues:
         i.setdefault("blocking", True)
     return issues

@@ -17,9 +17,9 @@ from ..deps import Principal, require_super_admin
 from ..freshness import freshness
 from ..models import (DocumentStorage, Medicine, Payment, Pharmacist, Pharmacy, PharmacyLicence, PlatformAuditLog,
                       StockImport, StockPublication, Subscription, Tenant)
-from ..regulatory import current_config, new_version
+from ..regulatory import current_config, merged_with_defaults, new_version
 from ..schemas import RegulatoryConfigIn, TenantStatusIn, VerifyIn
-from ..services import payments, plans, platform_settings
+from ..services import payments, plans
 from ..services.common import audit
 from ..services.storage import get_storage
 
@@ -122,6 +122,15 @@ def tenant_detail(tenant_id: uuid.UUID, db: Session = Depends(get_db)):
                          "current_period_end": sub.current_period_end.isoformat() if sub and sub.current_period_end else None}
         if sub else None,
     }
+
+
+@router.get("/tenants/{tenant_id}/compliance")
+def tenant_compliance(tenant_id: uuid.UUID, db: Session = Depends(get_db)):
+    from ..services.compliance import checklist
+    t = db.get(Tenant, tenant_id)
+    if t is None:
+        raise HTTPException(404, detail={"code": "not_found", "message": "Tenant not found"})
+    return checklist(db, t)
 
 
 @router.patch("/tenants/{tenant_id}/status")
@@ -357,18 +366,27 @@ def admin_reject(pid: uuid.UUID, body: PaymentReviewIn, request: Request,
 
 
 # ------------------------------------------------------------------ platform settings
+# A simple switch board over the versioned regulatory config, so flipping one setting
+# does not need editing the whole JSON. Each change is a new regulatory config version.
+SETTINGS = {"public_show_prices": "public_prices_enabled"}
+
+
 @router.get("/settings")
 def get_settings_(db: Session = Depends(get_db)):
-    return platform_settings.get_all(db)
+    cfg = merged_with_defaults(current_config(db).config)
+    return {k: bool(cfg.get(v, False)) for k, v in SETTINGS.items()}
 
 
 @router.patch("/settings")
 def patch_settings(body: dict, request: Request, p: Principal = Depends(require_super_admin),
                    db: Session = Depends(get_db)):
-    try:
-        out = platform_settings.set_many(db, body, p.user.id)
-    except (KeyError, TypeError) as e:
-        raise HTTPException(422, detail={"code": "bad_setting", "message": f"Unknown or invalid setting: {e}"})
-    audit(db, "platform_settings.updated", actor=p.user, detail=body, request=request)
-    db.commit()
-    return out
+    if not body or any(k not in SETTINGS or not isinstance(v, bool) for k, v in body.items()):
+        raise HTTPException(422, detail={"code": "bad_setting", "message": "Unknown or invalid setting"})
+    cfg = merged_with_defaults(current_config(db).config)
+    new = {**cfg, **{SETTINGS[k]: v for k, v in body.items()}}
+    if new != cfg:
+        note = "; ".join(f"{SETTINGS[k]} -> {v}" for k, v in body.items())
+        row = new_version(db, new, f"Platform settings: {note}", p.user.id)
+        audit(db, "platform_settings.updated", actor=p.user, detail={**body, "version": row.version}, request=request)
+        db.commit()
+    return get_settings_(db)

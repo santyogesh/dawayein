@@ -232,8 +232,8 @@ function Catalogue({ slug, p }: { slug: string; p: PublicPharmacy }) {
     placeholderData: keepPreviousData,
   })
   const d = stock.data
-  // Prices are switched off platform-wide for now; the API also blanks them when off.
-  const showPrices = !!(d?.show_prices ?? p.show_prices)
+  // Prices are switched off platform-wide for now (regulatory config); the API also blanks them when off.
+  const showPrices = !!(d?.show_prices ?? p.prices_shown?.length)
   const showPtr = showPrices && p.category === 'hospital'
   return (
     <section className="rounded-2xl border border-gray-200 bg-white" aria-labelledby="stock-h">

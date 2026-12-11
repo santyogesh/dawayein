@@ -1,15 +1,15 @@
-"""yearly plans, payments, platform settings, pharmacy theme
+"""yearly plans, payments, pharmacy theme
 
-Revision ID: 0003
-Revises: 0002
+Revision ID: 0004
+Revises: 0003
 """
 from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0003"
-down_revision: Union[str, Sequence[str], None] = "0002"
+revision: str = "0004"
+down_revision: Union[str, Sequence[str], None] = "0003"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -41,19 +41,11 @@ def upgrade() -> None:
     )
     op.create_index("ix_payments_tenant_id", "payments", ["tenant_id"])
     op.create_index("ix_payments_status", "payments", ["status"])
-    op.create_table(
-        "platform_settings",
-        sa.Column("key", sa.String(60), primary_key=True),
-        sa.Column("value", sa.JSON(), nullable=False),
-        sa.Column("updated_by", sa.Uuid(), sa.ForeignKey("users.id")),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-    )
     # Old placeholder plan names -> the new yearly plans.
     op.execute("UPDATE subscriptions SET plan = 'base' WHERE plan IN ('monthly', 'annual')")
 
 
 def downgrade() -> None:
-    op.drop_table("platform_settings")
     op.drop_index("ix_payments_status", "payments")
     op.drop_index("ix_payments_tenant_id", "payments")
     op.drop_table("payments")

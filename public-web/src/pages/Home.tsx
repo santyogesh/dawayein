@@ -4,7 +4,6 @@ import { Pill, Search } from 'lucide-react'
 
 export default function Home() {
   const [slug, setSlug] = useState('')
-  const nav = useNavigate()
   return (
     <main className="mx-auto max-w-md px-5 py-16 text-center">
       <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white">
@@ -16,7 +15,8 @@ export default function Home() {
         className="mt-8 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault()
-          if (slug.trim()) nav('/' + slug.trim().toLowerCase())
+          // Pharmacy pages are server-rendered by the backend, so do a full page load.
+          if (slug.trim()) window.location.assign('/' + encodeURIComponent(slug.trim().toLowerCase()))
         }}
       >
         <label className="sr-only" htmlFor="slug">Pharmacy web address</label>

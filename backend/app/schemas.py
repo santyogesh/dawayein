@@ -210,6 +210,7 @@ class PharmacistIn(BaseModel):
     registration_number: str = Field(min_length=2, max_length=60)
     pharmacy_council: str = "Uttar Pradesh State Pharmacy Council"
     qualification: str | None = None
+    registration_valid_until: date | None = None
     is_primary: bool = True
 
 

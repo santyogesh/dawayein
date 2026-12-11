@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from .config import config_problems, get_settings, storage_problem
-from .routers import admin, auth, billing, cron, inventory, pharmacy, public, publications
+from .routers import admin, auth, billing, cron, inventory, pharmacy, public, publications, site
 from .security import verify_storage_signature
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -130,3 +130,8 @@ def signed_file(key: str, exp: int = Query(...), sig: str = Query(...)):
     data = get_storage().get(key)
     ctype = "application/pdf" if key.endswith(".pdf") else "image/" + key.rsplit(".", 1)[-1].replace("jpg", "jpeg")
     return Response(data, media_type=ctype, headers={"Cache-Control": "private, no-store"})
+
+
+# Server-rendered public pharmacy pages (/{slug}, /{slug}/stock, ...). Registered last: its catch-all paths
+# must not shadow any API route.
+app.include_router(site.router)

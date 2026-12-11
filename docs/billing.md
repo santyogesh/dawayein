@@ -29,6 +29,10 @@ Admin confirmation and webhooks both finish through `mark_paid`, which activates
 
 ## Medicine prices on public pages
 
-Off by default. Super admins can switch it under **Platform settings** (`public_show_prices`). Prices are
-still saved in each stock publication, so switching it on shows them again without re-publishing. The
-switch covers MRP for all pharmacies and PTR for hospital pharmacies.
+Off by default. This is the `public_prices_enabled` flag in the regulatory config. Super admins can flip it
+under **Platform settings**, which saves a new regulatory config version. Switching it off hides prices at
+once, including in older publications. Switching it on shows prices from each pharmacy's next stock
+publication. It covers MRP for all pharmacies and PTR/PTC for hospital pharmacies.
+
+The public pricing page is the React app at `/pricing` (vercel.json routes it to public-web; every other
+`/<slug>` path is a server-rendered pharmacy page). Premium themes are applied to those server-rendered pages.

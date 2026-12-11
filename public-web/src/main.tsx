@@ -23,6 +23,8 @@ async function boot() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/pricing" element={<Pricing />} />
+            {/* Live pharmacy pages are server-rendered by the backend (/{slug}, /{slug}/stock, ...).
+                This SPA version is kept for the offline single-file demo build. */}
             <Route path="/:slug" element={<PharmacyPage />} />
           </Routes>
         </Router>

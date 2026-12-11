@@ -12,8 +12,8 @@ from ..db import get_db
 from ..freshness import freshness
 from ..models import (DocumentStorage, Pharmacist, Pharmacy, PharmacyLicence, PublishedInventory, StockPublication,
                       Tenant)
-from ..regulatory import current_config
-from ..services import plans, platform_settings
+from ..regulatory import current_config, merged_with_defaults, public_price_fields
+from ..services import plans
 from ..services.publishing import latest_publication
 from ..services.qr import pharmacy_url
 from ..services.storage import get_storage
@@ -53,8 +53,11 @@ def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
                                                    PharmacyLicence.deleted_at.is_(None))).first()
     pharmacists = db.scalars(select(Pharmacist).where(Pharmacist.tenant_id == t.id, Pharmacist.deleted_at.is_(None))
                              .order_by(Pharmacist.is_primary.desc())).all()
-    cfg = current_config(db).config
+    cfg = merged_with_defaults(current_config(db).config)
     pub = latest_publication(db, t.id)
+    licences = db.scalars(select(PharmacyLicence).where(PharmacyLicence.tenant_id == t.id,
+                                                        PharmacyLicence.deleted_at.is_(None))
+                          .order_by(PharmacyLicence.created_at)).all()
     theme = ph.theme if ph.theme and plans.features(db, t.id)["custom_theme"] else None
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return {
@@ -69,9 +72,14 @@ def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
         "licence": {"number": lic.licence_number, "form": lic.licence_form, "issuing_authority": lic.issuing_authority,
                     "valid_until": lic.valid_until.isoformat() if lic.valid_until else None,
                     "verification_status": lic.verification_status} if lic else None,
+        "licences": [{"number": x.licence_number, "form": x.licence_form, "issuing_authority": x.issuing_authority,
+                      "valid_until": x.valid_until.isoformat() if x.valid_until else None,
+                      "verification_status": x.verification_status} for x in licences],
         "pharmacists": [{"name": p.full_name, "registration_number": p.registration_number,
                          "pharmacy_council": p.pharmacy_council, "qualification": p.qualification,
                          "photo_url": _img(p.photo_document_id), "is_primary": p.is_primary,
+                         "registration_valid_until": (p.registration_valid_until.isoformat()
+                                                      if p.registration_valid_until else None),
                          # only "verified" when a platform admin independently verified it
                          "verification_status": p.verification_status} for p in pharmacists],
         "stock": {"last_published_at": pub.published_at.isoformat() if pub else None,
@@ -79,7 +87,10 @@ def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
                   "item_count": pub.item_count if pub else 0,
                   "available_count": pub.available_count if pub else 0,
                   "freshness": freshness(pub.published_at if pub else None, cfg)},
-        "show_prices": bool(platform_settings.get(db, "public_show_prices")),
+        "prices_shown": sorted(public_price_fields(cfg, t.category)),
+        "regulatory_source": cfg["source"],
+        "pages": {"disclosure": pharmacy_url(t.slug), "stock": pharmacy_url(t.slug) + "/stock",
+                  "updates": pharmacy_url(t.slug) + "/updates", "counter": pharmacy_url(t.slug) + "/counter"},
         "theme": theme,
         "disclaimer": "Information is provided by the pharmacy. Listing on Dawayein does not certify regulatory "
                       "compliance. Availability is as of the last published date; please call to confirm.",
@@ -91,6 +102,7 @@ def stock(slug: str, response: Response, q: str | None = None, manufacturer: str
           availability: str | None = Query(None, pattern="^(available|low_stock|out_of_stock|in_stock)$"),
           page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200), db: Session = Depends(get_db)):
     t = _tenant(db, slug)
+    pf = public_price_fields(merged_with_defaults(current_config(db).config), t.category)
     pub = latest_publication(db, t.id)
     if pub is None:
         return {"publication": None, "items": [], "total": 0, "page": page, "page_size": page_size,
@@ -113,18 +125,19 @@ def stock(slug: str, response: Response, q: str | None = None, manufacturer: str
     mfrs = db.scalars(select(PublishedInventory.manufacturer).where(PublishedInventory.publication_id == pub.id,
                                                                     PublishedInventory.manufacturer.is_not(None))
                       .distinct().order_by(PublishedInventory.manufacturer)).all()
-    # Prices stay in the snapshot; this switch only controls whether the public sees them.
-    show_prices = bool(platform_settings.get(db, "public_show_prices"))
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return {
-        "show_prices": show_prices,
+        "show_prices": bool(pf),
         "publication": {"version": pub.version, "published_at": pub.published_at.isoformat(),
                         "item_count": pub.item_count},
         "items": [{"name": r.name, "brand_name": r.brand_name, "generic_name": r.generic_name,
                    "composition": r.composition, "strength": r.strength, "dosage_form": r.dosage_form,
                    "pack_size": r.pack_size, "manufacturer": r.manufacturer, "availability": r.availability,
-                   "mrp": str(r.mrp) if show_prices and r.mrp is not None else None,
-                   "ptr": str(r.ptr) if show_prices and r.ptr is not None else None,
+                   # Prices are filtered again at read time so switching public prices off hides old snapshots too.
+                   "mrp": str(r.mrp) if r.mrp is not None and "mrp" in pf else None,
+                   "ptc": (str(r.selling_price if r.selling_price is not None else r.mrp)
+                           if (r.selling_price is not None or r.mrp is not None) and pf & {"ptc", "mrp"} else None),
+                   "ptr": str(r.ptr) if r.ptr is not None and "ptr" in pf else None,
                    "published_at": pub.published_at.isoformat()} for r in rows],
         "total": total, "page": page, "page_size": page_size, "manufacturers": mfrs,
     }

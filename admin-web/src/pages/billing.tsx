@@ -289,8 +289,8 @@ export function AdminSettings() {
           <span>
             <span className="block font-medium">Show medicine prices (MRP, and PTR for hospital pharmacies)</span>
             <span className="block text-sm text-gray-600">
-              Off: prices are hidden on every public page and in the public API. Prices are still saved with each stock publication,
-              so turning this on shows them again straight away, without pharmacies re-publishing.
+              Off: prices are hidden on every public page and in the public API, including older stock lists. On: prices
+              appear from each pharmacy's next stock publication. Each change is saved as a new regulatory config version.
             </span>
           </span>
         </label>
