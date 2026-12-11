@@ -8,6 +8,7 @@ Concurrency: a per-tenant advisory lock serialises publishes so versions never c
 """
 import hashlib
 import json
+from datetime import timedelta, timezone
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -17,6 +18,9 @@ from sqlalchemy.orm import Session, selectinload
 from ..models import (Medicine, Pharmacist, Pharmacy, PharmacyLicence, PublicationAuditLog, PublishedInventory,
                       StockPublication, Tenant, User)
 from ..regulatory import current_config, public_price_fields
+from . import plans
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def _public_rows(db: Session, tenant: Tenant, cfg: dict) -> list[dict]:
@@ -90,6 +94,9 @@ def preview(db: Session, tenant: Tenant, user: User) -> dict:
             changes["availability_changed"] += 1
     changes["removed"] = len(set(prev) - cur_ids)
     issues = readiness(db, tenant, cfg_row.config)
+    nxt = plans.next_publish_at(db, tenant.id)
+    if nxt:
+        issues.append(_plan_limit_issue(db, tenant, nxt))
     db.add(PublicationAuditLog(tenant_id=tenant.id, user_id=user.id, action="preview",
                                detail={"items": len(rows), "issues": [i["code"] for i in issues]}))
     db.commit()
@@ -100,7 +107,17 @@ def preview(db: Session, tenant: Tenant, user: User) -> dict:
         "changes_since_last": changes, "last_version": last.version if last else 0,
         "issues": issues, "can_publish": not any(i["blocking"] for i in issues) and len(rows) > 0,
         "items": rows[:500], "confirmation_text": confirmation_text(tenant),
+        "next_publish_allowed_at": nxt.isoformat() if nxt else None,
     }
+
+
+def _plan_limit_issue(db: Session, tenant: Tenant, nxt) -> dict:
+    feat = plans.features(db, tenant.id)
+    how = "once a week" if feat["stock_update"] == "weekly" else "once a day"
+    upsell = " Upgrade to Premium for daily updates." if feat["stock_update"] == "weekly" else ""
+    return {"code": "plan_publish_limit", "blocking": True, "next_allowed_at": nxt.isoformat(),
+            "message": f"Your plan allows a stock update {how}. Next update from "
+                       f"{nxt.astimezone(IST):%d %b, %I:%M %p} IST.{upsell}"}
 
 
 def confirmation_text(tenant: Tenant) -> str:
@@ -123,6 +140,14 @@ def publish(db: Session, tenant: Tenant, user: User, *, idempotency_key: str, co
     if tenant.status != "active":
         raise HTTPException(409, detail={"code": "tenant_not_active",
                                          "message": "Your pharmacy must be approved before stock can be published."})
+    nxt = plans.next_publish_at(db, tenant.id)
+    if nxt:
+        issue = _plan_limit_issue(db, tenant, nxt)
+        db.add(PublicationAuditLog(tenant_id=tenant.id, user_id=user.id, action="blocked",
+                                   detail={"issues": ["plan_publish_limit"]}, ip_address=ip))
+        db.commit()
+        raise HTTPException(429, detail={"code": "plan_publish_limit", "message": issue["message"],
+                                         "next_allowed_at": issue["next_allowed_at"]})
     cfg_row = current_config(db)
     issues = [i for i in readiness(db, tenant, cfg_row.config) if i["blocking"]]
     if issues:

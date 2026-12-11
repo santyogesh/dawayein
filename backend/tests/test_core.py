@@ -274,6 +274,10 @@ def test_hospital_pharmacy_shows_ptr(client):
         db.commit()
     add_med(client, h, ptr="20.00")
     publish(client, h)
+    from app.services import platform_settings
+    with SessionLocal() as db:
+        platform_settings.set_many(db, {"public_show_prices": True}, None)
+        db.commit()
     item = client.get(f"/api/v1/public/pharmacies/{slug}/stock").json()["items"][0]
     assert item["ptr"] == "20.00" and item["mrp"] == "33.60"
 

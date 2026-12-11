@@ -10,7 +10,7 @@ T = TypeVar("T")
 MOBILE_RE = re.compile(r"^[6-9]\d{9}$")
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])$")
 RESERVED_SLUGS = {"api", "admin", "app", "dashboard", "login", "www", "static", "assets", "help", "about", "dawayein",
-                  "docs", "healthz", "favicon-ico", "robots-txt"}
+                  "docs", "healthz", "favicon-ico", "robots-txt", "pricing", "plans"}
 
 
 def normalize_mobile(v: str) -> str:

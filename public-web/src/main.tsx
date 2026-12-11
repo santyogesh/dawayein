@@ -5,6 +5,7 @@ import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom'
 import './index.css'
 import PharmacyPage from './pages/PharmacyPage'
 import Home from './pages/Home'
+import Pricing from './pages/Pricing'
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: 1, refetchOnWindowFocus: false } } })
 
@@ -21,6 +22,7 @@ async function boot() {
         <Router {...(routerProps as object)}>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/pricing" element={<Pricing />} />
             <Route path="/:slug" element={<PharmacyPage />} />
           </Routes>
         </Router>

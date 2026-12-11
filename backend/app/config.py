@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     sms_provider: str = "console"  # console | msg91 (stub)
     expo_push_url: str = "https://exp.host/--/api/v2/push/send"
 
+    # Payments: "manual" (UPI / bank transfer confirmed by an admin) until a gateway is plugged in.
+    payment_provider: str = "manual"
+    manual_upi_id: str = ""
+    manual_payee_name: str = "Dawayein"
+    manual_bank_details: str = ""
+
     rate_limit_auth_per_minute: int = 10
     # Login methods: "password" (mobile + password, no SMS needed) and/or "otp".
     auth_methods: str = "password"

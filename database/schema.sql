@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict nZ9GA3ctSLwju6EwwosW3WFYnGcCCx0wofgimGiLUxUME4qgLvCvQzA4rnmPRYK
+\restrict zExjkg8pSaBv0cXRRJdfFBinCZWclhEC8RbvgBqDJCN0bpO84GaPxDweCwyHBFw
 
 -- Dumped from database version 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
@@ -228,6 +228,33 @@ CREATE TABLE public.otp_codes (
 
 
 --
+-- Name: payments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.payments (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    plan character varying(20) NOT NULL,
+    amount_paise integer NOT NULL,
+    currency character varying(3) NOT NULL,
+    status character varying(20) NOT NULL,
+    provider character varying(30) NOT NULL,
+    provider_order_id character varying(120),
+    provider_payment_id character varying(120),
+    payer_note text,
+    admin_note text,
+    created_by uuid,
+    reviewed_by uuid,
+    paid_at timestamp with time zone,
+    period_start date,
+    period_end date,
+    raw json NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
+);
+
+
+--
 -- Name: pharmacies; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -253,7 +280,8 @@ CREATE TABLE public.pharmacies (
     is_demo boolean NOT NULL,
     profile_verification character varying(20) NOT NULL,
     created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL
+    updated_at timestamp with time zone NOT NULL,
+    theme json
 );
 
 
@@ -312,6 +340,18 @@ CREATE TABLE public.platform_audit_logs (
     detail json NOT NULL,
     ip_address character varying(45),
     created_at timestamp with time zone NOT NULL
+);
+
+
+--
+-- Name: platform_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_settings (
+    key character varying(60) NOT NULL,
+    value json NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone NOT NULL
 );
 
 
@@ -508,7 +548,8 @@ CREATE TABLE public.users (
     is_active boolean NOT NULL,
     mobile_verified_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL
+    updated_at timestamp with time zone NOT NULL,
+    password_hash character varying(255)
 );
 
 
@@ -633,6 +674,22 @@ ALTER TABLE ONLY public.otp_codes
 
 
 --
+-- Name: payments payments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: payments payments_provider_provider_order_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_provider_provider_order_id_key UNIQUE (provider, provider_order_id);
+
+
+--
 -- Name: pharmacies pharmacies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -678,6 +735,14 @@ ALTER TABLE ONLY public.pharmacy_licences
 
 ALTER TABLE ONLY public.platform_audit_logs
     ADD CONSTRAINT platform_audit_logs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_settings platform_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_settings
+    ADD CONSTRAINT platform_settings_pkey PRIMARY KEY (key);
 
 
 --
@@ -892,6 +957,20 @@ CREATE INDEX ix_operational_inventory_tenant_id ON public.operational_inventory 
 --
 
 CREATE INDEX ix_otp_codes_mobile ON public.otp_codes USING btree (mobile);
+
+
+--
+-- Name: ix_payments_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_payments_status ON public.payments USING btree (status);
+
+
+--
+-- Name: ix_payments_tenant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_payments_tenant_id ON public.payments USING btree (tenant_id);
 
 
 --
@@ -1160,6 +1239,30 @@ ALTER TABLE ONLY public.operational_inventory
 
 
 --
+-- Name: payments payments_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
+-- Name: payments payments_reviewed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.users(id);
+
+
+--
+-- Name: payments payments_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payments
+    ADD CONSTRAINT payments_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: pharmacies pharmacies_logo_document_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1221,6 +1324,14 @@ ALTER TABLE ONLY public.platform_audit_logs
 
 ALTER TABLE ONLY public.platform_audit_logs
     ADD CONSTRAINT platform_audit_logs_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE SET NULL;
+
+
+--
+-- Name: platform_settings platform_settings_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_settings
+    ADD CONSTRAINT platform_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id);
 
 
 --
@@ -1371,5 +1482,5 @@ ALTER TABLE ONLY public.user_tenant_roles
 -- PostgreSQL database dump complete
 --
 
-\unrestrict nZ9GA3ctSLwju6EwwosW3WFYnGcCCx0wofgimGiLUxUME4qgLvCvQzA4rnmPRYK
+\unrestrict zExjkg8pSaBv0cXRRJdfFBinCZWclhEC8RbvgBqDJCN0bpO84GaPxDweCwyHBFw
 

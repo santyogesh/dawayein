@@ -148,6 +148,8 @@ class Pharmacy(Base, TimestampMixin):
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     # sensitive profile edits (name, address, licence) flip this until an admin re-verifies
     profile_verification: Mapped[str] = mapped_column(String(20), default="unverified")
+    # Public page look (Premium plan only): {"primary": "#0f766e", "accent": "#2563eb", "banner": "..."}
+    theme: Mapped[dict | None] = mapped_column(JSON)
 
     tenant: Mapped[Tenant] = relationship(back_populates="pharmacy")
 
@@ -397,11 +399,48 @@ class Subscription(Base, TimestampMixin):
     __tablename__ = "subscriptions"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uid)
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), unique=True)
-    plan: Mapped[str] = mapped_column(String(20), default="trial")  # trial | monthly | annual
+    plan: Mapped[str] = mapped_column(String(20), default="trial")  # trial | base | premium (see services/plans.py)
     status: Mapped[str] = mapped_column(String(20), default="trialing")  # trialing | active | past_due | cancelled
     current_period_end: Mapped[date | None] = mapped_column(Date)
     payment_status: Mapped[str] = mapped_column(String(20), default="none")
     feature_limits: Mapped[dict] = mapped_column(JSON, default=dict)  # {"max_medicines": 2000}
+
+
+class Payment(Base, TimestampMixin):
+    """One attempt to buy or renew a plan. Provider-agnostic (see services/payments.py).
+
+    created -> pending (owner says they paid / gateway checkout started) -> paid | failed | cancelled
+    """
+
+    __tablename__ = "payments"
+    __table_args__ = (UniqueConstraint("provider", "provider_order_id"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    plan: Mapped[str] = mapped_column(String(20))
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    status: Mapped[str] = mapped_column(String(20), default="created", index=True)
+    provider: Mapped[str] = mapped_column(String(30), default="manual")
+    provider_order_id: Mapped[str | None] = mapped_column(String(120))
+    provider_payment_id: Mapped[str | None] = mapped_column(String(120))  # gateway id, or UTR for manual
+    payer_note: Mapped[str | None] = mapped_column(Text)
+    admin_note: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    period_start: Mapped[date | None] = mapped_column(Date)
+    period_end: Mapped[date | None] = mapped_column(Date)
+    raw: Mapped[dict] = mapped_column(JSON, default=dict)  # provider payloads, for support
+
+
+class PlatformSetting(Base):
+    """Platform-wide switches an admin can flip without a deploy (see services/platform_settings.py)."""
+
+    __tablename__ = "platform_settings"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class PlatformAuditLog(Base):

@@ -13,6 +13,7 @@ from ..freshness import freshness
 from ..models import (DocumentStorage, Pharmacist, Pharmacy, PharmacyLicence, PublishedInventory, StockPublication,
                       Tenant)
 from ..regulatory import current_config
+from ..services import plans, platform_settings
 from ..services.publishing import latest_publication
 from ..services.qr import pharmacy_url
 from ..services.storage import get_storage
@@ -38,6 +39,12 @@ def regulatory_config(db: Session = Depends(get_db)):
     return {"version": row.version, "config": row.config}
 
 
+@router.get("/plans")
+def public_plans():
+    """Plan names, prices and features for the pricing page."""
+    return plans.public_plans()
+
+
 @router.get("/pharmacies/{slug}")
 def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
     t = _tenant(db, slug)
@@ -48,6 +55,7 @@ def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
                              .order_by(Pharmacist.is_primary.desc())).all()
     cfg = current_config(db).config
     pub = latest_publication(db, t.id)
+    theme = ph.theme if ph.theme and plans.features(db, t.id)["custom_theme"] else None
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return {
         "slug": t.slug, "url": pharmacy_url(t.slug), "is_demo": ph.is_demo, "category": t.category,
@@ -71,6 +79,8 @@ def pharmacy(slug: str, response: Response, db: Session = Depends(get_db)):
                   "item_count": pub.item_count if pub else 0,
                   "available_count": pub.available_count if pub else 0,
                   "freshness": freshness(pub.published_at if pub else None, cfg)},
+        "show_prices": bool(platform_settings.get(db, "public_show_prices")),
+        "theme": theme,
         "disclaimer": "Information is provided by the pharmacy. Listing on Dawayein does not certify regulatory "
                       "compliance. Availability is as of the last published date; please call to confirm.",
     }
@@ -103,15 +113,18 @@ def stock(slug: str, response: Response, q: str | None = None, manufacturer: str
     mfrs = db.scalars(select(PublishedInventory.manufacturer).where(PublishedInventory.publication_id == pub.id,
                                                                     PublishedInventory.manufacturer.is_not(None))
                       .distinct().order_by(PublishedInventory.manufacturer)).all()
+    # Prices stay in the snapshot; this switch only controls whether the public sees them.
+    show_prices = bool(platform_settings.get(db, "public_show_prices"))
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return {
+        "show_prices": show_prices,
         "publication": {"version": pub.version, "published_at": pub.published_at.isoformat(),
                         "item_count": pub.item_count},
         "items": [{"name": r.name, "brand_name": r.brand_name, "generic_name": r.generic_name,
                    "composition": r.composition, "strength": r.strength, "dosage_form": r.dosage_form,
                    "pack_size": r.pack_size, "manufacturer": r.manufacturer, "availability": r.availability,
-                   "mrp": str(r.mrp) if r.mrp is not None else None,
-                   "ptr": str(r.ptr) if r.ptr is not None else None,
+                   "mrp": str(r.mrp) if show_prices and r.mrp is not None else None,
+                   "ptr": str(r.ptr) if show_prices and r.ptr is not None else None,
                    "published_at": pub.published_at.isoformat()} for r in rows],
         "total": total, "page": page, "page_size": page_size, "manufacturers": mfrs,
     }
