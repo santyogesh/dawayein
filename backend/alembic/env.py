@@ -1,11 +1,11 @@
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
+from sqlalchemy import create_engine
 from sqlalchemy import pool
 
 from alembic import context
 
-from app.config import get_settings
+from app.config import db_connect_args, get_settings
 from app.db import Base
 from app import models  # noqa: F401
 
@@ -23,7 +23,7 @@ if config.config_file_name is not None:
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
 target_metadata = Base.metadata
-config.set_main_option('sqlalchemy.url', get_settings().database_url.replace('%', '%%'))
+DB_URL = get_settings().database_url
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
@@ -43,7 +43,7 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.get_main_option("sqlalchemy.url")
+    url = DB_URL
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -62,11 +62,7 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
-    connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    connectable = create_engine(DB_URL, poolclass=pool.NullPool, connect_args=db_connect_args(DB_URL))
 
     with connectable.connect() as connection:
         context.configure(

@@ -51,17 +51,46 @@ class Settings(BaseSettings):
         return self.env == "production"
 
 
+# Query parameters libpq/psycopg understands. Providers add others (Supabase "supa=...",
+# Prisma "pgbouncer=true", "schema=...") that make psycopg refuse to connect.
+_LIBPQ_PARAMS = {
+    "sslmode", "sslrootcert", "sslcert", "sslkey", "sslcrl", "channel_binding", "connect_timeout",
+    "application_name", "options", "target_session_attrs", "keepalives", "keepalives_idle",
+    "keepalives_interval", "keepalives_count", "gssencmode", "sslnegotiation", "tcp_user_timeout",
+}
+
+
 def normalize_db_url(url: str) -> str:
     """Accept the URL shapes Neon/Supabase/Vercel hand out and use the psycopg 3 driver.
 
-    "postgres://..." and "postgresql://..." would make SQLAlchemy look for psycopg2,
-    which is not installed, and every request would fail with a 500.
+    - "postgres://..." / "postgresql://..." would make SQLAlchemy look for psycopg2 (not installed).
+    - Surrounding quotes/whitespace from a pasted .env are removed.
+    - Unknown query parameters are dropped.
     """
-    url = url.strip()
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    url = url.strip().strip('"').strip("'").strip()
     for prefix in ("postgres://", "postgresql://", "postgresql+psycopg2://"):
         if url.startswith(prefix):
-            return "postgresql+psycopg://" + url[len(prefix):]
+            url = "postgresql+psycopg://" + url[len(prefix):]
+            break
+    parts = urlsplit(url)
+    if parts.query:
+        q = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k in _LIBPQ_PARAMS]
+        url = urlunsplit(parts._replace(query=urlencode(q)))
     return url
+
+
+def db_connect_args(url: str) -> dict:
+    """Transaction-mode poolers (Supabase :6543, PgBouncer) break server-side prepared statements."""
+    if ":6543" in url or "pooler" in url or "pgbouncer" in url:
+        return {"prepare_threshold": None}
+    return {}
+
+
+def redact_db_url(url: str) -> str:
+    import re
+    return re.sub(r"://([^:/@]+):[^@]*@", r"://\1:***@", url)
 
 
 DEFAULT_JWT = "dev-only-insecure-secret-change-me-in-production"

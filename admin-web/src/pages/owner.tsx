@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, Plus, Search, Trash2 } from 'lucide-react'
-import { api, auth, fmt } from '../api'
+import { api, auth, fmt, request } from '../api'
 import { Badge, Button, Card, ErrorBox, Field, Stat, freshTone, stockTone } from '../ui'
 
 const FRESH_LABEL: Record<string, string> = { current: 'Up to date', due: 'Due soon', overdue: 'Overdue', never: 'Never published' }
@@ -410,7 +410,7 @@ export function Profile() {
 // ------------------------------------------------------------------ QR
 export function QrPage() {
   const p = useQuery({ queryKey: ['pharmacy'], queryFn: () => api.get('/api/v1/pharmacies/me') })
-  const png = useQuery({ queryKey: ['qrpng'], queryFn: async () => URL.createObjectURL(await (await import('../api')).request<Blob>('GET', '/api/v1/pharmacies/me/qr.png', undefined, true)) })
+  const png = useQuery({ queryKey: ['qrpng'], queryFn: async () => URL.createObjectURL(await request<Blob>('GET', '/api/v1/pharmacies/me/qr.png', undefined, true)) })
   if (!p.data) return null
   const share = `https://wa.me/?text=${encodeURIComponent(`${p.data.name}: see our licence, pharmacist and medicine stock at ${p.data.public_url}`)}`
   return (
