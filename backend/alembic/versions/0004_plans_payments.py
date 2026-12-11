@@ -14,8 +14,33 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _repair_early_preview_db(insp) -> None:
+    """An early preview of this branch shipped a different migration also numbered 0003 (plans/payments).
+    A database stamped by it skipped the real 0003 (FSDA rules v2). Detect that, apply the real 0003,
+    and let the steps below skip what already exists."""
+    cols = {c["name"] for c in insp.get_columns("pharmacists")}
+    if "registration_valid_until" in cols:
+        return
+    import importlib.util
+    import os
+    path = os.path.join(os.path.dirname(__file__), "0003_fsda_rules_v2.py")
+    spec = importlib.util.spec_from_file_location("_dw_0003", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.upgrade()
+
+
 def upgrade() -> None:
-    op.add_column("pharmacies", sa.Column("theme", sa.JSON(), nullable=True))
+    insp = sa.inspect(op.get_bind())
+    _repair_early_preview_db(insp)
+    tables = set(insp.get_table_names())
+    if "platform_settings" in tables:  # left by the same early preview; unused
+        op.drop_table("platform_settings")
+    if "theme" not in {c["name"] for c in insp.get_columns("pharmacies")}:
+        op.add_column("pharmacies", sa.Column("theme", sa.JSON(), nullable=True))
+    if "payments" in tables:
+        op.execute("UPDATE subscriptions SET plan = 'base' WHERE plan IN ('monthly', 'annual')")
+        return
     op.create_table(
         "payments",
         sa.Column("id", sa.Uuid(), primary_key=True),
