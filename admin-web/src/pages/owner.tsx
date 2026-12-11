@@ -459,6 +459,8 @@ export function AccountSettings() {
   const revoke = useMutation({ mutationFn: (id: string) => api.del(`/api/v1/auth/sessions/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['sessions'] }) })
   const [pin, setPin] = useState('')
   const setPinM = useMutation({ mutationFn: () => api.post('/api/v1/auth/pin', { pin }) })
+  const [pw, setPw] = useState({ current_password: '', new_password: '' })
+  const pwM = useMutation({ mutationFn: () => api.post('/api/v1/auth/password', pw), onSuccess: () => setPw({ current_password: '', new_password: '' }) })
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Logged-in devices" actions={<Button variant="danger" onClick={async () => { await api.post('/api/v1/auth/logout-all'); auth.set(null); nav('/login') }}>Log out all devices</Button>}>
@@ -468,6 +470,15 @@ export function AccountSettings() {
             {!x.current && <Button variant="ghost" onClick={() => revoke.mutate(x.id)}>Log out</Button>}
           </li>))}
         </ul>
+      </Card>
+      <Card title="Password">
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); pwM.mutate() }}>
+          <Field label="Current password (leave empty if you never set one)" type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} />
+          <Field label="New password" type="password" autoComplete="new-password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required />
+          <Button disabled={pwM.isPending}>Change password</Button>
+        </form>
+        {pwM.isSuccess && <p className="mt-2 text-sm text-emerald-700">Password changed.</p>}
+        <ErrorBox error={pwM.error} />
       </Card>
       <Card title="App PIN">
         <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); setPinM.mutate() }}>

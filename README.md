@@ -32,7 +32,7 @@ uvicorn app.main:app --reload          # http://localhost:8000/api/docs
 pytest -q                              # needs DB "dawayein_test"
 
 cd ../public-web && npm i && npm run dev   # http://localhost:5173/sant-medical
-cd ../admin-web  && npm i && npm run dev   # http://localhost:5174/dashboard/  (login 9000000001; OTP shown in dev)
+cd ../admin-web  && npm i && npm run dev   # http://localhost:5174/dashboard/  (password login; see DEPLOY.md for admin env vars)
 cd ../android    && npm i && npx expo start
 ```
 
@@ -48,7 +48,7 @@ Or run everything with `docker compose up --build` (API + worker + Postgres + Re
 | Pharmacist | "Demo Pharmacist", `UPPC-DEMO-00000` (placeholder, replace with the real pharmacist) |
 | Phone | 9000000001 (placeholder) |
 | Stock | 40 common medicines with indicative MRPs. Some are low or out of stock |
-| Owner login | 9000000001 · Admin login: 9000000000 |
+| Owner login | 9000000001 + `DAWAYEIN_DEMO_OWNER_PASSWORD` · Admin: `DAWAYEIN_ADMIN_MOBILE` / `DAWAYEIN_ADMIN_PASSWORD` |
 
 The demo page shows a "DEMO PAGE" banner. Before going live, replace the licence number, pharmacist details, photo and phone with the real ones. Then turn off `is_demo` in the `pharmacies` table.
 

@@ -17,7 +17,10 @@ _SessionLocal = None
 def get_engine():
     global _engine, _SessionLocal
     if _engine is None:
-        _engine = create_engine(get_settings().database_url, pool_pre_ping=True, future=True)
+        import os
+        # Serverless: keep few connections per instance; use the provider's pooled URL.
+        kw = {"pool_size": 2, "max_overflow": 3, "pool_recycle": 300} if os.environ.get("VERCEL") else {}
+        _engine = create_engine(get_settings().database_url, pool_pre_ping=True, future=True, **kw)
         _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine
 

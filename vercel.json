@@ -5,6 +5,7 @@
       "root": "backend",
       "framework": "fastapi",
       "entrypoint": "app.main:app",
+      "buildCommand": "python -m app.vercel_build",
       "functions": {
         "app/main.py": { "maxDuration": 60 }
       }

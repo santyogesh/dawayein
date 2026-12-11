@@ -1,3 +1,4 @@
+import hmac
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -8,8 +9,8 @@ from ..config import get_settings
 from ..db import get_db
 from ..deps import Principal, get_principal
 from ..models import AuthSession, OtpCode, User
-from ..schemas import (OtpRequest, OtpVerify, PinLogin, PushTokenIn, RefreshIn, SessionOut, SetPin, TokenOut,
-                       UserOut)
+from ..schemas import (OtpRequest, OtpVerify, PasswordChange, PasswordLogin, PasswordRegister, PinLogin, PushTokenIn,
+                       RefreshIn, SessionOut, SetPin, TokenOut, UserOut, normalize_mobile)
 from ..security import (create_access_token, generate_otp, hash_secret, new_refresh_token, rate_limit, sha256,
                         verify_secret)
 from ..services.common import audit, send_sms
@@ -28,6 +29,82 @@ def _issue(db: Session, user: User, device_name: str | None, platform: str | Non
                     expires_in=s.access_token_minutes * 60, user=UserOut.model_validate(user))
 
 
+def _methods() -> set[str]:
+    return {m.strip() for m in get_settings().auth_methods.split(",") if m.strip()}
+
+
+def _require(method: str) -> None:
+    if method not in _methods():
+        raise HTTPException(403, detail={"code": "method_disabled", "message": f"{method.upper()} login is turned off"})
+
+
+@router.get("/methods")
+def methods():
+    """Which login methods the apps should show."""
+    return {"methods": sorted(_methods())}
+
+
+@router.post("/register-password", response_model=TokenOut, status_code=201)
+def register_password(body: PasswordRegister, request: Request, db: Session = Depends(get_db)):
+    """Create an account with mobile + password (no SMS). The mobile number is NOT verified in this mode."""
+    _require("password")
+    rate_limit(request, "pwreg", get_settings().rate_limit_auth_per_minute)
+    user = db.scalars(select(User).where(User.mobile == body.mobile)).first()
+    if user is not None:
+        raise HTTPException(409, detail={"code": "account_exists",
+                                         "message": "An account with this mobile number already exists. Log in instead."})
+    user = User(mobile=body.mobile, full_name=body.full_name, password_hash=hash_secret(body.password))
+    db.add(user)
+    db.flush()
+    audit(db, "auth.register_password", actor=user, request=request)
+    return _issue(db, user, body.device_name, body.platform)
+
+
+def _bootstrap_admin(db: Session, mobile: str, password: str) -> User | None:
+    s = get_settings()
+    if not (s.admin_mobile and s.admin_password):
+        return None
+    try:
+        admin_mobile = normalize_mobile(s.admin_mobile)
+    except ValueError:
+        return None
+    if mobile != admin_mobile or not hmac.compare_digest(password, s.admin_password):
+        return None
+    user = db.scalars(select(User).where(User.mobile == mobile)).first()
+    if user is None:
+        user = User(mobile=mobile, full_name="Platform Admin")
+        db.add(user)
+    user.is_super_admin = True
+    user.is_active = True
+    user.password_hash = hash_secret(password)
+    db.flush()
+    return user
+
+
+@router.post("/login-password", response_model=TokenOut)
+def login_password(body: PasswordLogin, request: Request, db: Session = Depends(get_db)):
+    _require("password")
+    rate_limit(request, "pw", 5)
+    user = _bootstrap_admin(db, body.mobile, body.password)
+    if user is None:
+        user = db.scalars(select(User).where(User.mobile == body.mobile)).first()
+        if (user is None or not user.password_hash or not user.is_active
+                or not verify_secret(body.password, user.password_hash)):
+            raise HTTPException(400, detail={"code": "invalid_credentials", "message": "Wrong mobile number or password"})
+    audit(db, "auth.login_password", actor=user, request=request)
+    return _issue(db, user, body.device_name, body.platform)
+
+
+@router.post("/password")
+def change_password(body: PasswordChange, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    if p.user.password_hash and not (body.current_password and verify_secret(body.current_password, p.user.password_hash)):
+        raise HTTPException(400, detail={"code": "invalid_password", "message": "Current password is wrong"})
+    p.user.password_hash = hash_secret(body.new_password)
+    audit(db, "auth.password_changed", actor=p.user)
+    db.commit()
+    return {"ok": True}
+
+
 def _send_otp(db: Session, mobile: str, purpose: str) -> dict:
     s = get_settings()
     code = generate_otp()
@@ -44,6 +121,7 @@ def _send_otp(db: Session, mobile: str, purpose: str) -> dict:
 @router.post("/register")
 def register(body: OtpRequest, request: Request, db: Session = Depends(get_db)):
     """Start registration: creates the user if new and sends an OTP. Response is identical for existing users."""
+    _require("otp")
     rate_limit(request, "otp", get_settings().rate_limit_auth_per_minute)
     user = db.scalars(select(User).where(User.mobile == body.mobile)).first()
     if user is None:
@@ -55,6 +133,7 @@ def register(body: OtpRequest, request: Request, db: Session = Depends(get_db)):
 @router.post("/login")
 def login(body: OtpRequest, request: Request, db: Session = Depends(get_db)):
     """Request a login OTP. Same response whether or not the number is registered (no enumeration)."""
+    _require("otp")
     rate_limit(request, "otp", get_settings().rate_limit_auth_per_minute)
     user = db.scalars(select(User).where(User.mobile == body.mobile)).first()
     if user is None or not user.is_active:

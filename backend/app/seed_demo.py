@@ -16,7 +16,10 @@ from sqlalchemy import select
 from .db import SessionLocal
 from .models import (Medicine, MedicineBatch, OperationalInventory, Pharmacist, Pharmacy, PharmacyLicence, Subscription,
                      Tenant, User, UserTenantRole)
+import os
+
 from .regulatory import current_config
+from .security import hash_secret
 from .services.common import medicine_dedupe_key
 from .services.publishing import confirmation_text, publish
 
@@ -84,6 +87,9 @@ def seed(publish_snapshot: bool = False) -> dict:
         current_config(db)
         ensure_user(db, ADMIN_MOBILE, "Dawayein Platform Admin", admin=True)
         owner = ensure_user(db, DEMO_OWNER_MOBILE, "Yogesh Sant")
+        pw = os.environ.get("DAWAYEIN_DEMO_OWNER_PASSWORD")
+        if pw and not owner.password_hash:
+            owner.password_hash = hash_secret(pw)
         t = db.scalars(select(Tenant).where(Tenant.slug == DEMO_SLUG)).first()
         if t is None:
             t = Tenant(slug=DEMO_SLUG, status="active", category="retail")

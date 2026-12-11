@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
-from .config import get_settings
+from .config import config_problems, get_settings
 from .routers import admin, auth, cron, inventory, pharmacy, public, publications
 from .security import verify_storage_signature
 
@@ -38,6 +38,27 @@ async def security_headers(request: Request, call_next):
     return resp
 
 
+@app.middleware("http")
+async def block_when_misconfigured(request: Request, call_next):
+    """In production, refuse API calls with a clear 503 instead of crashing with a 500."""
+    path = request.url.path
+    if path.startswith("/api/") and not path.startswith("/api/healthz"):
+        probs = config_problems()
+        if probs:
+            return JSONResponse({"error": {"code": "server_misconfigured",
+                                           "message": "Server setup incomplete: " + "; ".join(probs)}},
+                                status_code=503)
+    return await call_next(request)
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    logging.getLogger("dawayein").exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse({"error": {"code": "server_error",
+                                   "message": f"Server error ({type(exc).__name__}). Check the server logs."}},
+                        status_code=500)
+
+
 @app.exception_handler(HTTPException)
 async def http_error(_: Request, exc: HTTPException):
     detail = exc.detail if isinstance(exc.detail, dict) else {"code": "error", "message": str(exc.detail)}
@@ -54,6 +75,43 @@ async def validation_error(_: Request, exc: RequestValidationError):
 for r in (auth.router, pharmacy.router, inventory.router, publications.router, public.router, admin.router,
           cron.router):
     app.include_router(r)
+
+
+@app.get("/api/healthz/ready", tags=["ops"])
+def ready():
+    """Setup checklist without secrets: config, database, migrations, seeded admin."""
+    from sqlalchemy import func, select, text
+
+    from .db import SessionLocal
+    from .models import User
+
+    out = {"config_problems": config_problems(), "database": "unknown", "migrations": "unknown",
+           "admin_user_exists": None, "storage_backend": get_settings().storage_backend,
+           "cron_secret_set": bool(get_settings().cron_secret)}
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+            out["database"] = "ok"
+            try:
+                cur = db.execute(text("SELECT version_num FROM alembic_version")).scalar()
+            except Exception:
+                db.rollback()
+                cur = None
+            from alembic.script import ScriptDirectory
+            from alembic.config import Config
+            import os
+            here = os.path.dirname(os.path.dirname(__file__))
+            cfg = Config(os.path.join(here, "alembic.ini"))
+            cfg.set_main_option("script_location", os.path.join(here, "alembic"))
+            head = ScriptDirectory.from_config(cfg).get_current_head()
+            out["migrations"] = "ok" if cur == head else f"not applied (database at {cur or 'empty'}, code expects {head}). Run: alembic upgrade head"
+            if cur:
+                out["admin_user_exists"] = bool(db.scalar(select(func.count()).select_from(User).where(User.is_super_admin)))
+    except Exception as e:  # report, never leak the URL
+        out["database"] = f"error: {type(e).__name__}: {str(e).splitlines()[0][:160]}"
+    out["ready"] = (not out["config_problems"] and out["database"] == "ok" and out["migrations"] == "ok"
+                    and bool(out["admin_user_exists"]))
+    return out
 
 
 @app.get("/healthz", tags=["ops"], include_in_schema=False)

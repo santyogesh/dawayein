@@ -57,11 +57,18 @@ Required project environment variables:
 - `DAWAYEIN_PUBLIC_BASE_URL=https://dawayein.in` (the address the QR codes encode)
 - `DAWAYEIN_REDIS_URL` (optional; used for rate limiting. Without it, limits are per instance only.)
 - `CRON_SECRET`: Vercel Cron sends it as a Bearer token to `/api/v1/internal/cron/*`.
+- `DAWAYEIN_ADMIN_MOBILE` + `DAWAYEIN_ADMIN_PASSWORD` (10+ chars): logging in with these creates or promotes the platform admin. No SMS or seeding needed.
+- `DAWAYEIN_AUTH_METHODS`: `password` (default; no SMS needed) or `password,otp` once an SMS provider is connected. With password-only signup, mobile numbers are not verified.
+- Optional `DAWAYEIN_SEED_DEMO=1` + `DAWAYEIN_DEMO_OWNER_PASSWORD`: creates the Sant Medical demo during the build.
+
+Migrations run automatically during the backend build (`python -m app.vercel_build`). They are skipped when no database URL is set for that environment.
+
+Check setup at `/api/healthz/ready`. It reports config problems, database connection, migration state and whether an admin exists, without showing secrets.
 
 Differences from the Docker setup:
 
 - **No Celery.** One Vercel Cron job (`/api/v1/internal/cron/daily`) runs once a day around 09:00 IST. The Hobby plan allows each cron at most once a day and may fire it any time within that hour. It sends reminders, checks document expiry and pushes notifications in one call. On Pro you can add a second run, e.g. `30 12 * * *` (18:00 IST).
-- **Migrations don't run automatically.** Run `alembic upgrade head` against the production DB yourself (locally or from a CI job) before deploying a release that changes the schema.
+- **Migrations run in the build.** Give Preview deployments their own database, or leave the URL unset for Preview.
 - **Request time limit.** Each request is capped at `maxDuration` 60 s, which is enough for a 20,000-row import.
 
 ## 3b. Option A frontends only on Vercel

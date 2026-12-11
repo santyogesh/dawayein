@@ -386,3 +386,34 @@ def test_reserved_slug_and_api_docs(client):
     assert r.json()["slug"] == "dashboard-pharmacy"
     assert client.get("/api/openapi.json").status_code == 200
     assert client.get("/api/healthz").json() == {"status": "ok"}
+
+
+# ------------------------------------------------------------------ password auth
+def test_password_register_login_change(client):
+    r = client.post("/api/v1/auth/register-password", json={"mobile": "9876500101", "full_name": "Ram", "password": "s3cretpass"})
+    assert r.status_code == 201
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert client.post("/api/v1/auth/register-password", json={"mobile": "9876500101", "full_name": "Ram", "password": "x" * 8}).status_code == 409
+    assert client.post("/api/v1/auth/login-password", json={"mobile": "9876500101", "password": "wrong"}).status_code == 400
+    assert client.post("/api/v1/auth/login-password", json={"mobile": "+91 98765 00101", "password": "s3cretpass"}).status_code == 200
+    assert client.post("/api/v1/auth/password", headers=h, json={"current_password": "bad", "new_password": "newpass123"}).status_code == 400
+    assert client.post("/api/v1/auth/password", headers=h, json={"current_password": "s3cretpass", "new_password": "newpass123"}).status_code == 200
+    assert client.post("/api/v1/auth/login-password", json={"mobile": "9876500101", "password": "newpass123"}).status_code == 200
+
+
+def test_bootstrap_admin_and_methods(client, monkeypatch):
+    from app.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "admin_mobile", "9000000000")
+    monkeypatch.setattr(s, "admin_password", "admin-pass-123")
+    assert client.post("/api/v1/auth/login-password", json={"mobile": "9000000000", "password": "nope"}).status_code == 400
+    r = client.post("/api/v1/auth/login-password", json={"mobile": "9000000000", "password": "admin-pass-123"})
+    assert r.status_code == 200 and r.json()["user"]["is_super_admin"] is True
+    monkeypatch.setattr(s, "auth_methods", "password")
+    assert client.get("/api/v1/auth/methods").json() == {"methods": ["password"]}
+    assert client.post("/api/v1/auth/register", json={"mobile": "9876500102"}).status_code == 403
+
+
+def test_readiness_endpoint(client):
+    r = client.get("/api/healthz/ready").json()
+    assert r["database"] == "ok" and r["migrations"] == "ok"

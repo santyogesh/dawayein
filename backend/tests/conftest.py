@@ -5,6 +5,7 @@ os.environ.setdefault("DAWAYEIN_ENV", "test")
 os.environ.setdefault("DAWAYEIN_DATABASE_URL",
                       "postgresql+psycopg://dawayein:dawayein@localhost:5432/dawayein_test")
 os.environ.setdefault("DAWAYEIN_STORAGE_LOCAL_DIR", "/tmp/dawayein-test-uploads")
+os.environ.setdefault("DAWAYEIN_AUTH_METHODS", "password,otp")
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

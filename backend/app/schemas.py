@@ -68,6 +68,36 @@ class PinLogin(BaseModel):
         return normalize_mobile(v)
 
 
+class PasswordRegister(BaseModel):
+    mobile: str
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
+    device_name: str | None = Field(default=None, max_length=120)
+    platform: Literal["android", "web"] | None = None
+
+    @field_validator("mobile")
+    @classmethod
+    def _m(cls, v):
+        return normalize_mobile(v)
+
+
+class PasswordLogin(BaseModel):
+    mobile: str
+    password: str = Field(min_length=1, max_length=128)
+    device_name: str | None = Field(default=None, max_length=120)
+    platform: Literal["android", "web"] | None = None
+
+    @field_validator("mobile")
+    @classmethod
+    def _m(cls, v):
+        return normalize_mobile(v)
+
+
+class PasswordChange(BaseModel):
+    current_password: str | None = None
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class SetPin(BaseModel):
     pin: str = Field(pattern=r"^\d{4,6}$")
 
