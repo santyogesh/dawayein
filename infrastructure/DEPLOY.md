@@ -60,7 +60,7 @@ Required project environment variables:
 
 Differences from the Docker setup:
 
-- **No Celery.** Vercel Cron calls the reminder and expiry jobs at 09:00 and 18:00 IST, and push notifications go out in the same call.
+- **No Celery.** One Vercel Cron job (`/api/v1/internal/cron/daily`) runs once a day around 09:00 IST. The Hobby plan allows each cron at most once a day and may fire it any time within that hour. It sends reminders, checks document expiry and pushes notifications in one call. On Pro you can add a second run, e.g. `30 12 * * *` (18:00 IST).
 - **Migrations don't run automatically.** Run `alembic upgrade head` against the production DB yourself (locally or from a CI job) before deploying a release that changes the schema.
 - **Request time limit.** Each request is capped at `maxDuration` 60 s, which is enough for a 20,000-row import.
 

@@ -374,6 +374,8 @@ def test_cron_endpoints_require_secret(client, monkeypatch):
     r = client.get("/api/v1/internal/cron/stock-reminders", headers={"Authorization": "Bearer s3cret"})
     assert r.status_code == 200 and "reminders" in r.json()
     assert client.get("/api/v1/internal/cron/push", headers={"Authorization": "Bearer s3cret"}).status_code == 200
+    r = client.get("/api/v1/internal/cron/daily", headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 200 and {"reminders", "documents_notified", "pushed"} <= set(r.json())
 
 
 def test_reserved_slug_and_api_docs(client):

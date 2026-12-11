@@ -33,6 +33,16 @@ def _heartbeat() -> None:
         pass  # Redis is optional for cron mode
 
 
+@router.get("/daily", dependencies=[Depends(require_cron)])
+def daily(db: Session = Depends(get_db)):
+    """Single daily job, so it fits the Vercel Hobby limit (each cron at most once a day)."""
+    res = run_stock_reminders(db)
+    n = run_document_expiry(db)
+    sent = push_pending(db)
+    _heartbeat()
+    return {"reminders": res, "documents_notified": n, "pushed": sent}
+
+
 @router.get("/stock-reminders", dependencies=[Depends(require_cron)])
 def stock_reminders(db: Session = Depends(get_db)):
     res = run_stock_reminders(db)

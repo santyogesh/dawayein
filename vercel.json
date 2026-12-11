@@ -35,7 +35,6 @@
     { "source": "/(.*)", "destination": { "service": "public-web" } }
   ],
   "crons": [
-    { "path": "/api/v1/internal/cron/stock-reminders", "schedule": "30 3,12 * * *" },
-    { "path": "/api/v1/internal/cron/document-expiry", "schedule": "0 4 * * *" }
+    { "path": "/api/v1/internal/cron/daily", "schedule": "30 3 * * *" }
   ]
 }
