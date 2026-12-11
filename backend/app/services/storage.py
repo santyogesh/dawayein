@@ -39,6 +39,9 @@ def _scan_clamav(data: bytes) -> str:
 
 
 async def read_and_validate(file: UploadFile) -> tuple[bytes, str]:
+    from ..config import storage_problem
+    if prob := storage_problem():
+        raise HTTPException(503, detail={"code": "storage_not_configured", "message": prob})
     s = get_settings()
     data = await file.read(s.max_upload_mb * 1024 * 1024 + 1)
     if len(data) > s.max_upload_mb * 1024 * 1024:

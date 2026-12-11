@@ -90,6 +90,16 @@ def get_settings() -> Settings:
     return s
 
 
+def storage_problem() -> str | None:
+    """Not blocking: only file uploads (logo, photos, licence copies) need storage."""
+    s = get_settings()
+    if os.environ.get("VERCEL") and s.storage_backend != "s3":
+        return "File uploads need DAWAYEIN_STORAGE_BACKEND=s3 on Vercel"
+    if s.storage_backend == "s3" and not s.s3_bucket:
+        return "DAWAYEIN_S3_BUCKET is not set"
+    return None
+
+
 def config_problems() -> list[str]:
     """Blocking misconfiguration in production. Reported by /api/healthz/ready instead of crashing."""
     s = get_settings()

@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
-from .config import config_problems, get_settings
+from .config import config_problems, get_settings, storage_problem
 from .routers import admin, auth, cron, inventory, pharmacy, public, publications
 from .security import verify_storage_signature
 
@@ -87,7 +87,8 @@ def ready():
 
     out = {"config_problems": config_problems(), "database": "unknown", "migrations": "unknown",
            "admin_user_exists": None, "storage_backend": get_settings().storage_backend,
-           "cron_secret_set": bool(get_settings().cron_secret)}
+           "cron_secret_set": bool(get_settings().cron_secret),
+           "file_uploads": storage_problem() or "ok"}
     try:
         with SessionLocal() as db:
             db.execute(text("SELECT 1"))
