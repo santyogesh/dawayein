@@ -139,10 +139,10 @@ def config_problems() -> list[str]:
         probs.append("DAWAYEIN_JWT_SECRET is missing or shorter than 32 characters")
     if "localhost" in s.database_url or "127.0.0.1" in s.database_url:
         probs.append("Database URL not set (set DAWAYEIN_DATABASE_URL or DATABASE_URL)")
-    if os.environ.get("VERCEL") and s.storage_backend != "s3":
-        probs.append("DAWAYEIN_STORAGE_BACKEND must be s3 on Vercel (uploads would be lost)")
+    for name, val in (("DATABASE_URL", s.database_url), ("DAWAYEIN_ADMIN_PASSWORD", s.admin_password),
+                      ("DAWAYEIN_PUBLIC_BASE_URL", s.public_base_url)):
+        if "<" in val or ">" in val or "%3E" in val:
+            probs.append(f"{name} still contains a <placeholder> from the template")
     if s.admin_password and len(s.admin_password) < 10:
         probs.append("DAWAYEIN_ADMIN_PASSWORD must be at least 10 characters")
-    if s.storage_backend == "s3" and not s.s3_bucket:
-        probs.append("DAWAYEIN_S3_BUCKET is not set")
     return probs

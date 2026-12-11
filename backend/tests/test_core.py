@@ -417,3 +417,17 @@ def test_bootstrap_admin_and_methods(client, monkeypatch):
 def test_readiness_endpoint(client):
     r = client.get("/api/healthz/ready").json()
     assert r["database"] == "ok" and r["migrations"] == "ok"
+
+
+def test_missing_storage_does_not_block_api(client, monkeypatch):
+    """On Vercel without S3, only uploads fail; login and the rest of the API keep working."""
+    from app.config import config_problems, get_settings
+    s = get_settings()
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setattr(s, "env", "production")
+    monkeypatch.setattr(s, "jwt_secret", "x" * 40)
+    monkeypatch.setattr(s, "database_url", "postgresql+psycopg://u:p@db.example.com/x")
+    monkeypatch.setattr(s, "storage_backend", "local")
+    assert config_problems() == []
+    monkeypatch.setattr(s, "jwt_secret", "short")
+    assert any("JWT" in p for p in config_problems())
