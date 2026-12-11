@@ -318,7 +318,9 @@ def insights(weeks: int = 12, ctx: TenantContext = Depends(get_tenant_context), 
     by_week: dict[date, list] = {}
     for x in pubs:
         by_week.setdefault(_week_start(x.published_at), []).append(x)
+    joined = _week_start(ctx.tenant.created_at)
     timeline = [{"week": w.isoformat(), "published": bool(by_week.get(w)), "count": len(by_week.get(w, [])),
+                 "before_joining": w < joined,
                  "items": max((p.item_count for p in by_week.get(w, [])), default=0)} for w in starts]
     streak = 0
     for w in reversed(timeline[:-1] if not timeline[-1]["published"] else timeline):
@@ -353,7 +355,8 @@ def insights(weeks: int = 12, ctx: TenantContext = Depends(get_tenant_context), 
     pv = preview(db, ctx.tenant, ctx.user)
     return {
         "timeline": timeline, "streak_weeks": streak,
-        "weeks_published": sum(1 for w in timeline if w["published"]), "weeks": weeks,
+        "weeks_published": sum(1 for w in timeline if w["published"]),
+        "weeks": sum(1 for w in timeline if not w["before_joining"]),
         "low_stock": [item(m, i) for m, i in low[:15]], "low_stock_count": len(low),
         "out_of_stock": [item(m, i) for m, i in out[:15]], "out_of_stock_count": len(out),
         "expiring": [{"medicine_id": str(b.medicine_id), "name": n, "batch_number": b.batch_number,

@@ -22,7 +22,7 @@
       "expo-secure-store"
     ],
     "extra": {
-      "apiBase": "https://dawayein.in",
+      "apiBase": "https://dawayein.vercel.app",
       "eas": { "projectId": "REPLACE_WITH_EAS_PROJECT_ID" }
     }
   }

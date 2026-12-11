@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a release APK on your own machine (no Expo account needed).
 # Needs: Node 20+, JDK 17, Android SDK (ANDROID_HOME set; platform 35 + build-tools 35).
-#   bash scripts/build-local-apk.sh                       # uses API from app.json (https://api.dawayein.in)
+#   bash scripts/build-local-apk.sh                       # uses API from app.json (https://dawayein.vercel.app)
 #   EXPO_PUBLIC_API_BASE=http://192.168.1.10:8000 bash scripts/build-local-apk.sh   # point at your LAN backend
 set -euo pipefail
 cd "$(dirname "$0")/.."

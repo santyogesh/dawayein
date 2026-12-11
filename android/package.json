@@ -7,8 +7,8 @@
     "start": "expo start",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "build:apk": "eas build -p android --profile preview",
-    "build:aab": "eas build -p android --profile production",
+    "build:apk": "npx eas-cli@latest build -p android --profile apk",
+    "build:aab": "npx eas-cli@latest build -p android --profile production",
     "build:local": "bash ./scripts/build-local-apk.sh"
   },
   "dependencies": {

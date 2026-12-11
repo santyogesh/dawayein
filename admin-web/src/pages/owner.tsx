@@ -1,17 +1,22 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Download, ExternalLink, Plus, Search, Trash2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Circle, Download, ExternalLink, FileUp, Plus, QrCode, Search, Trash2, Upload, UserPlus } from 'lucide-react'
 import { api, auth, fmt, request } from '../api'
-import { Badge, Button, Card, ErrorBox, Field, Stat, freshTone, stockTone } from '../ui'
+import { Badge, BarList, Button, Card, Empty, ErrorBox, Field, PageHeader, RulesChecklist, Stat, Table, actionLabel, freshTone, stockTone } from '../ui'
 
 const FRESH_LABEL: Record<string, string> = { current: 'Up to date', due: 'Due soon', overdue: 'Overdue', never: 'Never published' }
 
 // ------------------------------------------------------------------ dashboard
 export function Dashboard() {
   const d = useQuery({ queryKey: ['dashboard'], queryFn: () => api.get('/api/v1/pharmacies/me/dashboard'), refetchInterval: 30_000 })
+  const ins = useQuery({ queryKey: ['insights'], queryFn: () => api.get('/api/v1/pharmacies/me/insights'), refetchInterval: 60_000 })
+  const rules = useQuery({ queryKey: ['compliance'], queryFn: () => api.get('/api/v1/pharmacies/me/compliance'), retry: false })
   if (!d.data) return <ErrorBox error={d.error} />
   const x = d.data
+  const y = ins.data
+  const licDays = y?.licence_valid_until ? Math.ceil((new Date(y.licence_valid_until).getTime() - Date.now()) / 86_400_000) : null
+  const wk = (w: string) => new Date(w).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -19,7 +24,10 @@ export function Dashboard() {
           <h1 className="text-2xl font-bold">{x.pharmacy_name}</h1>
           <a href={x.public_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-accent">{x.public_url}<ExternalLink size={14} /></a>
         </div>
-        <Link to="/publish"><Button className="min-h-12 px-6 text-base">Publish weekly stock</Button></Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/import"><Button variant="secondary"><FileUp size={16} />Upload stock file</Button></Link>
+          <Link to="/publish"><Button className="min-h-12 px-6 text-base"><Upload size={18} />Publish weekly stock</Button></Link>
+        </div>
       </div>
       {x.tenant_status !== 'active' && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -34,11 +42,110 @@ export function Dashboard() {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Total medicines" value={x.total_medicines} />
-        <Stat label="Available" value={x.available_medicines} tone="green" />
-        <Stat label="Out of stock" value={x.out_of_stock_medicines} tone="red" />
-        <Stat label="Changes awaiting publication" value={x.changes_awaiting_publication} tone="amber" />
+        <Link to="/inventory"><Stat label="Total medicines" value={x.total_medicines} /></Link>
+        <Link to="/inventory?status=available"><Stat label="Available" value={x.available_medicines} tone="green" /></Link>
+        <Link to="/alerts"><Stat label="Low stock" value={y?.low_stock_count ?? '…'} tone="amber" /></Link>
+        <Link to="/alerts"><Stat label="Out of stock" value={x.out_of_stock_medicines} tone="red" /></Link>
+        <Link to="/publish"><Stat label="Changes awaiting publication" value={x.changes_awaiting_publication} tone="amber" /></Link>
+        <Link to="/alerts"><Stat label="Batches expiring (90 days)" value={y?.expiring.length ?? '…'} tone="red" /></Link>
+        <Link to="/history"><Stat label="Published versions" value={x.last_version} tone="blue" /></Link>
+        <Link to="/notifications"><Stat label="Unread notifications" value={x.unread_notifications} /></Link>
       </div>
+      {y && (
+        <>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Card title="Weekly publishing record" className="lg:col-span-2">
+              <p className="mb-3 text-sm text-gray-600">Published in <strong>{y.weeks_published} of the last {y.weeks} weeks</strong>{y.streak_weeks > 0 && <> · current streak <strong>{y.streak_weeks} {y.streak_weeks === 1 ? 'week' : 'weeks'}</strong></>}.</p>
+              <ol className="grid grid-cols-6 gap-1.5 sm:grid-cols-12" aria-label="Weeks published">
+                {y.timeline.map((w: any, i: number) => (
+                  <li key={w.week} title={`Week of ${wk(w.week)}: ${w.published ? `published (${w.items} medicines)` : w.before_joining ? 'before you joined' : 'not published'}`}
+                    className={`flex h-12 flex-col items-center justify-center rounded-lg border text-xs ${w.published ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : w.before_joining ? 'border-gray-100 bg-gray-50 text-gray-300' : i === y.timeline.length - 1 ? 'border-dashed border-gray-300 text-gray-500' : 'border-red-200 bg-red-50 text-red-700'}`}>
+                    {w.published ? <CheckCircle2 size={16} aria-hidden /> : w.before_joining ? <span aria-hidden>–</span> : <Circle size={16} aria-hidden />}
+                    <span>{wk(w.week)}</span>
+                  </li>))}
+              </ol>
+              <p className="mt-2 text-xs text-gray-500">Green = published that week. Red = missed. Grey = before you joined. The last box is this week.</p>
+            </Card>
+            <Card title="Ready to publish?">
+              {y.readiness.issues.length === 0 ? <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 size={18} />Profile complete. You can publish any time.</p> : (
+                <ul className="space-y-2 text-sm">{y.readiness.issues.map((i: any) => (
+                  <li key={i.code} className="flex gap-2"><AlertTriangle size={16} className={`mt-0.5 shrink-0 ${i.blocking ? 'text-red-600' : 'text-amber-600'}`} /><span>{i.message}{!i.blocking && <span className="text-gray-500"> (recommended)</span>}</span></li>))}
+                </ul>)}
+              {y.readiness.issues.length > 0 && <Link to="/profile" className="mt-3 inline-block text-sm font-semibold text-accent">Complete profile</Link>}
+              {licDays !== null && licDays <= 60 && <p className={`mt-3 rounded-lg p-2 text-sm ${licDays < 0 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}>Drug licence {licDays < 0 ? 'expired' : `expires in ${licDays} days`} ({y.licence_valid_until}).</p>}
+            </Card>
+          </div>
+          {rules.data && <Card title="UP FSDA rules: what still needs doing" actions={<Link to="/compliance" className="text-sm text-accent">Full checklist</Link>}><RulesChecklist data={rules.data} compact /></Card>}
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Card title="Running low" actions={<Link to="/alerts" className="text-sm text-accent">All alerts</Link>}>
+              {y.low_stock.length === 0 ? <Empty>Nothing running low.</Empty> : (
+                <ul className="divide-y divide-gray-100 text-sm">{y.low_stock.slice(0, 6).map((m: any) => <li key={m.id} className="flex justify-between py-1.5"><span>{m.name} <span className="text-gray-500">{m.strength}</span></span><Badge tone="amber">{m.quantity} left</Badge></li>)}</ul>)}
+            </Card>
+            <Card title="Expiring soon" actions={<Link to="/alerts" className="text-sm text-accent">All alerts</Link>}>
+              {y.expiring.length === 0 ? <Empty>No batches expire in the next 90 days.</Empty> : (
+                <ul className="divide-y divide-gray-100 text-sm">{y.expiring.slice(0, 6).map((b: any) => <li key={b.medicine_id + b.batch_number} className="flex justify-between py-1.5"><span>{b.name} <span className="text-gray-500">#{b.batch_number}</span></span><Badge tone={b.expired ? 'red' : 'amber'}>{b.expired ? 'expired' : b.expiry_date}</Badge></li>)}</ul>)}
+            </Card>
+            <Card title="Recent activity" actions={<Link to="/activity" className="text-sm text-accent">All</Link>}>
+              {y.recent_activity.length === 0 ? <Empty>No activity yet.</Empty> : (
+                <ul className="space-y-2 text-sm">{y.recent_activity.slice(0, 6).map((a: any, i: number) => <li key={i}>{actionLabel(a.action)}<div className="text-xs text-gray-500">{a.actor ?? 'system'} · {fmt(a.created_at)}</div></li>)}</ul>)}
+            </Card>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Card title="Stock by dosage form"><BarList rows={y.dosage_forms} /></Card>
+            <Card title="Top manufacturers"><BarList rows={y.top_manufacturers} /></Card>
+            <Card title="Quick links">
+              <div className="grid gap-2 text-sm">
+                <Link to="/qr" className="flex items-center gap-2 rounded-lg border border-gray-200 p-3 hover:bg-gray-50"><QrCode size={18} />Print the counter QR poster</Link>
+                <Link to="/team" className="flex items-center gap-2 rounded-lg border border-gray-200 p-3 hover:bg-gray-50"><UserPlus size={18} />Give a staff member access</Link>
+                <button onClick={() => api.download('/api/v1/inventory/export.csv', 'stock.csv')} className="flex items-center gap-2 rounded-lg border border-gray-200 p-3 text-left hover:bg-gray-50"><Download size={18} />Download current stock (CSV)</button>
+                {y.subscription && <p className="pt-1 text-xs text-gray-500">Plan: {y.subscription.plan} ({y.subscription.status}){y.subscription.current_period_end && `, renews ${y.subscription.current_period_end}`}</p>}
+              </div>
+            </Card>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ FSDA checklist
+export function ComplianceChecklist() {
+  const c = useQuery({ queryKey: ['compliance'], queryFn: () => api.get('/api/v1/pharmacies/me/compliance'), retry: false })
+  return (
+    <div className="space-y-4">
+      <PageHeader title="UP FSDA checklist" subtitle="Each rule from the reported FSDA circular and whether your Dawayein page meets it. Rules marked 'Do it yourself' happen in your shop, not online." />
+      {c.error && (c.error as any).status === 404 ? <Card><Empty>The checklist is not available on this server yet.</Empty></Card> : <ErrorBox error={c.error} />}
+      {c.data && <Card><RulesChecklist data={c.data} /></Card>}
+      <div className="flex flex-wrap gap-2"><Link to="/profile"><Button variant="secondary">Complete profile</Button></Link><Link to="/publish"><Button>Publish weekly stock</Button></Link></div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ stock alerts
+export function StockAlerts() {
+  const ins = useQuery({ queryKey: ['insights'], queryFn: () => api.get('/api/v1/pharmacies/me/insights') })
+  if (!ins.data) return <ErrorBox error={ins.error} />
+  const y = ins.data
+  const rows = (list: any[]) => list.map((m) => (
+    <tr key={m.id}><td className="p-3 font-medium">{m.name} <span className="text-gray-500">{m.strength}</span></td><td className="p-3">{m.manufacturer ?? '—'}</td>
+      <td className="p-3 tabular-nums">{m.quantity}</td><td className="p-3 tabular-nums">{m.threshold}</td><td className="p-3"><Badge tone={stockTone(m.status)}>{m.status.replace(/_/g, ' ')}</Badge></td></tr>))
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Stock alerts" subtitle="Medicines to reorder and batches to clear. Update quantities on the Medicines page, then publish." actions={<Link to="/inventory"><Button variant="secondary">Go to medicines</Button></Link>} />
+      <Card title={`Expiring or expired batches (${y.expiring.length})`}>
+        {y.expiring.length === 0 ? <Empty>No batches expire in the next 90 days.</Empty> : (
+          <Table head={['Medicine', 'Batch', 'Expiry', 'Qty in batch']}>
+            {y.expiring.map((b: any) => <tr key={b.medicine_id + b.batch_number}><td className="p-3 font-medium">{b.name}</td><td className="p-3 font-mono text-xs">{b.batch_number}</td><td className="p-3"><Badge tone={b.expired ? 'red' : 'amber'}>{b.expired ? `expired ${b.expiry_date}` : b.expiry_date}</Badge></td><td className="p-3 tabular-nums">{b.quantity}</td></tr>)}
+          </Table>)}
+      </Card>
+      <Card title={`Low stock (${y.low_stock_count})`}>
+        {y.low_stock.length === 0 ? <Empty>Nothing running low.</Empty> : <Table head={['Medicine', 'Manufacturer', 'Qty', 'Alert at', 'Status']}>{rows(y.low_stock)}</Table>}
+        {y.low_stock_count > y.low_stock.length && <p className="mt-2 text-xs text-gray-500">Showing the {y.low_stock.length} lowest.</p>}
+      </Card>
+      <Card title={`Out of stock (${y.out_of_stock_count})`}>
+        {y.out_of_stock.length === 0 ? <Empty>Nothing out of stock.</Empty> : <Table head={['Medicine', 'Manufacturer', 'Qty', 'Alert at', 'Status']}>{rows(y.out_of_stock)}</Table>}
+        {y.out_of_stock_count > y.out_of_stock.length && <Link to="/inventory?status=out_of_stock" className="mt-2 inline-block text-sm text-accent">See all {y.out_of_stock_count}</Link>}
+      </Card>
     </div>
   )
 }
@@ -79,7 +186,7 @@ type Item = { id: string; name: string; brand_name: string | null; generic_name:
 export function Inventory() {
   const qc = useQueryClient()
   const [q, setQ] = useState('')
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get('status') ?? '')
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<Item | 'new' | null>(null)
   const list = useQuery({
@@ -94,8 +201,11 @@ export function Inventory() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">Medicines</h1>
-        <Button onClick={() => setEditing('new')}><Plus size={16} />Add medicine</Button>
+        <div><h1 className="text-2xl font-bold">Medicines</h1>{list.data && <p className="text-sm text-gray-500">{list.data.total} medicines</p>}</div>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={() => api.download('/api/v1/inventory/export.csv', 'stock.csv')}><Download size={16} />Export CSV</Button>
+          <Button onClick={() => setEditing('new')}><Plus size={16} />Add medicine</Button>
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
         <div className="relative min-w-64 flex-1">
@@ -157,10 +267,12 @@ function MedicineForm({ item, onClose }: { item: Item | null; onClose: () => voi
   const keys = ['name', 'brand_name', 'generic_name', 'composition', 'strength', 'dosage_form', 'pack_size', 'manufacturer', 'mrp', 'barcode'] as const
   const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(keys.map((k) => [k, (item?.[k] as string) ?? ''])))
   const [qty, setQty] = useState(String(item?.quantity ?? 0))
+  const [thr, setThr] = useState(String((item as any)?.low_stock_threshold ?? 5))
   const m = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = Object.fromEntries(keys.map((k) => [k, f[k] === '' ? null : f[k]]))
       body.quantity = Number(qty)
+      body.low_stock_threshold = Number(thr)
       return item ? api.patch(`/api/v1/inventory/${item.id}`, { ...body, expected_version: item.version }) : api.post('/api/v1/inventory', body)
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['inventory'] }); onClose() },
@@ -170,11 +282,42 @@ function MedicineForm({ item, onClose }: { item: Item | null; onClose: () => voi
     <Card title={item ? `Edit ${item.name}` : 'Add medicine'} actions={<Button variant="ghost" onClick={onClose}>Close</Button>}>
       <form className="grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
         {keys.map((k) => <Field key={k} label={label[k]} value={f[k]} required={k === 'name'} onChange={(e) => setF({ ...f, [k]: e.target.value })} />)}
-        <Field label="Quantity" type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} />
+        <Field label="Quantity" type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} hint={item ? 'Set by batches when batches exist' : undefined} />
+        <Field label="Low-stock alert at" type="number" min={0} value={thr} onChange={(e) => setThr(e.target.value)} />
         <div className="sm:col-span-3"><ErrorBox error={m.error} /></div>
         <div className="sm:col-span-3"><Button disabled={m.isPending}>Save</Button></div>
       </form>
+      {item && <Batches medicineId={item.id} />}
     </Card>
+  )
+}
+
+function Batches({ medicineId }: { medicineId: string }) {
+  const qc = useQueryClient()
+  const b = useQuery({ queryKey: ['batches', medicineId], queryFn: () => api.get(`/api/v1/inventory/${medicineId}/batches`), retry: false })
+  const [f, setF] = useState({ batch_number: '', expiry_date: '', quantity: '', purchase_price: '', supplier_name: '' })
+  const save = useMutation({
+    mutationFn: () => api.put(`/api/v1/inventory/${medicineId}/batches`, { batch_number: f.batch_number, expiry_date: f.expiry_date || null, quantity: Number(f.quantity || 0), purchase_price: f.purchase_price || null, supplier_name: f.supplier_name || null }),
+    onSuccess: () => { setF({ batch_number: '', expiry_date: '', quantity: '', purchase_price: '', supplier_name: '' }); qc.invalidateQueries({ queryKey: ['batches', medicineId] }); qc.invalidateQueries({ queryKey: ['inventory'] }) },
+  })
+  if (b.error && (b.error as any).status === 403) return null // staff cannot see private batch data
+  return (
+    <div className="mt-6 border-t border-gray-100 pt-4">
+      <h3 className="mb-2 font-semibold">Batches <span className="text-xs font-normal text-gray-500">(private: purchase price and supplier never go public)</span></h3>
+      {b.data?.length ? (
+        <table className="mb-3 w-full text-sm"><thead className="text-left text-xs uppercase text-gray-500"><tr><th className="p-2">Batch</th><th className="p-2">Expiry</th><th className="p-2">Qty</th><th className="p-2">Cost</th><th className="p-2">Supplier</th></tr></thead>
+          <tbody>{b.data.map((x: any) => <tr key={x.id} className="border-t border-gray-100"><td className="p-2 font-mono text-xs">{x.batch_number}</td><td className="p-2">{x.expiry_date ?? '—'}</td><td className="p-2">{x.quantity}</td><td className="p-2">{x.purchase_price ? `₹${x.purchase_price}` : '—'}</td><td className="p-2">{x.supplier_name ?? '—'}</td></tr>)}</tbody></table>
+      ) : <p className="mb-3 text-sm text-gray-500">No batches. Adding a batch makes quantity the sum of its batches.</p>}
+      <form className="grid gap-2 sm:grid-cols-6" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+        <Field label="Batch no." value={f.batch_number} onChange={(e) => setF({ ...f, batch_number: e.target.value })} required />
+        <Field label="Expiry" type="date" value={f.expiry_date} onChange={(e) => setF({ ...f, expiry_date: e.target.value })} />
+        <Field label="Qty" type="number" min={0} value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} required />
+        <Field label="Cost (₹)" inputMode="decimal" value={f.purchase_price} onChange={(e) => setF({ ...f, purchase_price: e.target.value })} />
+        <Field label="Supplier" value={f.supplier_name} onChange={(e) => setF({ ...f, supplier_name: e.target.value })} />
+        <div className="self-end"><Button variant="secondary" disabled={save.isPending}>Add / update</Button></div>
+      </form>
+      <ErrorBox error={save.error} />
+    </div>
   )
 }
 
@@ -334,14 +477,84 @@ export function PublishPage() {
 export function PublishHistory() {
   const h = useQuery({ queryKey: ['history'], queryFn: () => api.get('/api/v1/stock-publications/history?page_size=100') })
   return (
-    <Card title="Publication history (permanent record)">
-      <table className="w-full text-sm">
-        <thead className="text-left text-xs uppercase text-gray-500"><tr><th className="p-2">Version</th><th className="p-2">Published</th><th className="p-2">By</th><th className="p-2">Items</th><th className="p-2">Available</th><th className="p-2">From</th><th className="p-2">Fingerprint</th></tr></thead>
-        <tbody>{h.data?.items.map((p: any) => (
-          <tr key={p.id} className="border-b border-gray-100"><td className="p-2 font-semibold">v{p.version}</td><td className="p-2">{fmt(p.published_at)}</td><td className="p-2">{p.published_by_name}</td><td className="p-2">{p.item_count}</td><td className="p-2">{p.available_count}</td><td className="p-2">{p.client_platform}</td><td className="p-2 font-mono text-xs">{p.content_hash.slice(0, 12)}</td></tr>
-        ))}</tbody>
-      </table>
-    </Card>
+    <div className="space-y-4">
+      <PageHeader title="Publication history" subtitle="A permanent record of every stock list you published. Open a version to see exactly what the public saw." />
+      <Table head={['Version', 'Published', 'By', 'Items', 'Available', 'From', 'Fingerprint']} empty={h.data?.total === 0 && <Empty>You have not published yet. <Link className="text-accent underline" to="/publish">Publish now</Link></Empty>}>
+        {h.data?.items.map((p: any) => (
+          <tr key={p.id}><td className="p-3"><Link className="font-semibold text-accent" to={`/history/${p.id}`}>v{p.version}</Link></td><td className="p-3">{fmt(p.published_at)}</td><td className="p-3">{p.published_by_name}</td><td className="p-3 tabular-nums">{p.item_count}</td><td className="p-3 tabular-nums">{p.available_count}</td><td className="p-3">{p.client_platform}</td><td className="p-3 font-mono text-xs">{p.content_hash.slice(0, 12)}</td></tr>
+        ))}
+      </Table>
+    </div>
+  )
+}
+
+export function PublicationDetail() {
+  const { id } = useParams()
+  const [q, setQ] = useState('')
+  const p = useQuery({ queryKey: ['publication', id], queryFn: () => api.get(`/api/v1/stock-publications/${id}`) })
+  if (!p.data) return <ErrorBox error={p.error} />
+  const d = p.data
+  const items = d.items.filter((i: any) => !q || i.name.toLowerCase().includes(q.toLowerCase()))
+  return (
+    <div className="space-y-4">
+      <Link to="/history" className="text-sm text-accent">← All versions</Link>
+      <PageHeader title={`Version ${d.version}`} subtitle={`Published ${fmt(d.published_at)} by ${d.published_by_name ?? '—'} from ${d.client_platform ?? '—'} · ${d.available_count} of ${d.item_count} available`}
+        actions={<Button variant="secondary" onClick={() => api.download(`/api/v1/stock-publications/${id}/export.csv`, `stock-v${d.version}.csv`)}><Download size={16} />CSV</Button>} />
+      <Card title="Owner confirmation"><p className="text-sm text-gray-700">{d.owner_confirmation}</p><p className="mt-2 font-mono text-xs text-gray-500">Fingerprint {d.content_hash} · rules v{d.regulatory_config_version}</p></Card>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search this list" className="min-h-10 w-full rounded-lg border border-gray-300 px-3" aria-label="Search" />
+      <Table head={['Medicine', 'Form', 'Pack', 'Manufacturer', 'Availability']}>
+        {items.map((i: any, n: number) => <tr key={n}><td className="p-3 font-medium">{i.name} <span className="text-gray-500">{i.strength}</span></td><td className="p-3">{i.dosage_form}</td><td className="p-3">{i.pack_size}</td><td className="p-3">{i.manufacturer}</td><td className="p-3"><Badge tone={stockTone(i.availability)}>{i.availability.replace(/_/g, ' ')}</Badge></td></tr>)}
+      </Table>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ team & activity
+export function Team() {
+  const qc = useQueryClient()
+  const t = useQuery({ queryKey: ['team'], queryFn: () => api.get('/api/v1/pharmacies/me/team') })
+  const [f, setF] = useState({ mobile: '', full_name: '', password: '', role: 'staff' })
+  const add = useMutation({ mutationFn: () => api.post('/api/v1/pharmacies/me/team', { ...f, password: f.password || undefined }), onSuccess: () => { setF({ mobile: '', full_name: '', password: '', role: 'staff' }); qc.invalidateQueries({ queryKey: ['team'] }) } })
+  const del = useMutation({ mutationFn: (uid: string) => api.del(`/api/v1/pharmacies/me/team/${uid}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['team'] }) })
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Team" subtitle="Staff can add and edit medicines and upload stock files. Only owners can publish the weekly stock list, change the profile or manage the team." />
+      <ErrorBox error={del.error} />
+      <Table head={['Name', 'Mobile', 'Role', 'Last active', '']}>
+        {t.data?.map((u: any) => (
+          <tr key={u.user_id}><td className="p-3 font-medium">{u.full_name ?? '—'}{u.user_id === auth.user?.id && <span className="text-gray-500"> (you)</span>}</td><td className="p-3 font-mono text-xs">{u.mobile}</td>
+            <td className="p-3"><Badge tone={u.role === 'owner' ? 'blue' : 'gray'}>{u.role}</Badge></td><td className="p-3">{fmt(u.last_seen_at)}</td>
+            <td className="p-3 text-right">{u.user_id !== auth.user?.id && <Button variant="ghost" onClick={() => confirm(`Remove ${u.full_name ?? u.mobile}? They lose access to this pharmacy straight away.`) && del.mutate(u.user_id)}>Remove</Button>}</td></tr>))}
+      </Table>
+      <Card title="Add a person" className="max-w-2xl">
+        <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); add.mutate() }}>
+          <Field label="Mobile number" inputMode="tel" value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} required />
+          <Field label="Full name" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} required />
+          <Field label="Starting password" type="password" autoComplete="new-password" minLength={8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} hint="Needed only if they don't have a Dawayein login yet. Ask them to change it after first login." />
+          <label className="block text-sm"><span className="mb-1 block font-medium text-gray-700">Role</span>
+            <select className="min-h-10 w-full rounded-lg border border-gray-300 px-2" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="staff">Staff</option><option value="owner">Co-owner</option></select></label>
+          <div className="sm:col-span-2"><ErrorBox error={add.error} /></div>
+          <div><Button disabled={add.isPending}><UserPlus size={16} />Give access</Button></div>
+        </form>
+      </Card>
+    </div>
+  )
+}
+
+export function Activity() {
+  const [offset, setOffset] = useState(0)
+  const a = useQuery({ queryKey: ['activity', offset], queryFn: () => api.get(`/api/v1/pharmacies/me/activity?limit=100&offset=${offset}`) })
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Activity log" subtitle="Who changed what in your pharmacy account. Kept for inspection." />
+      <ErrorBox error={a.error} />
+      <Table head={['When', 'What', 'Who', 'Details']} empty={a.data?.length === 0 && <Empty>No activity yet.</Empty>}>
+        {a.data?.map((r: any, i: number) => (
+          <tr key={i}><td className="whitespace-nowrap p-3">{fmt(r.created_at)}</td><td className="p-3">{actionLabel(r.action)}</td><td className="p-3">{r.actor ?? 'system'}</td>
+            <td className="max-w-sm truncate p-3 text-xs text-gray-500" title={JSON.stringify(r.detail)}>{r.detail?.fields ? `Fields: ${r.detail.fields.join(', ')}` : Object.keys(r.detail ?? {}).length ? JSON.stringify(r.detail) : ''}</td></tr>))}
+      </Table>
+      <div className="flex gap-2"><Button variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 100))}>Newer</Button><Button variant="secondary" disabled={(a.data?.length ?? 0) < 100} onClick={() => setOffset(offset + 100)}>Older</Button></div>
+    </div>
   )
 }
 
@@ -380,7 +593,8 @@ export function Profile() {
         </form>
       </Card>
       <Card title="Drug licence">
-        {d.licences.map((l: any) => <p key={l.id} className="text-sm">No. <strong className="font-mono">{l.licence_number}</strong> · valid until {l.valid_until ?? '—'} · <Badge tone={l.verification_status === 'verified' ? 'green' : 'gray'}>{l.verification_status}</Badge></p>)}
+        {d.licences.map((l: any) => <p key={l.id} className="text-sm">No. <strong className="font-mono">{l.licence_number}</strong> · form {l.licence_form ?? '—'} · valid until {l.valid_until ?? '—'} · <Badge tone={l.verification_status === 'verified' ? 'green' : 'gray'}>{l.verification_status}</Badge></p>)}
+        <LicenceForm current={d.licences[0]} />
         <label className="mt-3 block text-sm">Upload licence copy (PDF/JPG, private): <input type="file" accept="application/pdf,image/*" onChange={(e) => e.target.files?.[0] && upload.mutate({ kind: 'licence', file: e.target.files[0] })} /></label>
       </Card>
       <Card title="Registered pharmacist">
@@ -400,10 +614,51 @@ export function Profile() {
         </form>
         <ErrorBox error={addPh.error ?? upload.error} />
       </Card>
+      <HoursCard hours={d.business_hours} />
       <Card title="Logo">
         <input type="file" accept="image/*" aria-label="Logo" onChange={(e) => e.target.files?.[0] && upload.mutate({ kind: 'logo', file: e.target.files[0] })} />
       </Card>
     </div>
+  )
+}
+
+function LicenceForm({ current }: { current?: any }) {
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ licence_number: current?.licence_number ?? '', licence_form: current?.licence_form ?? '', issuing_authority: current?.issuing_authority ?? '', valid_from: current?.valid_from ?? '', valid_until: current?.valid_until ?? '' })
+  const m = useMutation({
+    mutationFn: () => api.put('/api/v1/pharmacies/me/licence', Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v === '' ? null : v]))),
+    onSuccess: () => { setOpen(false); qc.invalidateQueries({ queryKey: ['pharmacy'] }) },
+  })
+  if (!open) return <Button variant="ghost" className="mt-2 px-0" onClick={() => setOpen(true)}>Edit licence details</Button>
+  return (
+    <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
+      <Field label="Licence number *" value={f.licence_number} onChange={(e) => setF({ ...f, licence_number: e.target.value })} required />
+      <Field label="Form (e.g. 20/21)" value={f.licence_form} onChange={(e) => setF({ ...f, licence_form: e.target.value })} />
+      <Field label="Issuing authority" value={f.issuing_authority} onChange={(e) => setF({ ...f, issuing_authority: e.target.value })} />
+      <Field label="Valid from" type="date" value={f.valid_from} onChange={(e) => setF({ ...f, valid_from: e.target.value })} />
+      <Field label="Valid until" type="date" value={f.valid_until} onChange={(e) => setF({ ...f, valid_until: e.target.value })} />
+      <div className="sm:col-span-3 text-xs text-gray-500">Saving sends the licence for re-verification.</div>
+      <div className="sm:col-span-3"><ErrorBox error={m.error} /></div>
+      <div className="flex gap-2"><Button disabled={m.isPending}>Save licence</Button><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
+    </form>
+  )
+}
+
+const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']] as const
+
+function HoursCard({ hours }: { hours: Record<string, string> | null }) {
+  const qc = useQueryClient()
+  const [h, setH] = useState<Record<string, string>>(() => ({ ...Object.fromEntries(DAYS.map(([k]) => [k, ''])), ...(hours ?? {}) }))
+  const m = useMutation({ mutationFn: () => api.patch('/api/v1/pharmacies/me', { business_hours: Object.fromEntries(Object.entries(h).filter(([, v]) => v.trim())) }), onSuccess: () => qc.invalidateQueries({ queryKey: ['pharmacy'] }) })
+  return (
+    <Card title="Opening hours" actions={<Button variant="ghost" onClick={() => setH(Object.fromEntries(DAYS.map(([k]) => [k, k === 'sun' ? '' : '09:00-21:00'])))}>Fill 9 to 9, Sunday closed</Button>}>
+      <form className="grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); m.mutate() }}>
+        {DAYS.map(([k, l]) => <Field key={k} label={l} placeholder="Closed, or e.g. 09:00-21:00" value={h[k] ?? ''} onChange={(e) => setH({ ...h, [k]: e.target.value })} />)}
+        <div className="sm:col-span-2"><ErrorBox error={m.error} /></div>
+        <div><Button disabled={m.isPending}>Save hours</Button>{m.isSuccess && <span className="ml-2 text-sm text-emerald-700">Saved.</span>}</div>
+      </form>
+    </Card>
   )
 }
 
@@ -433,12 +688,13 @@ export function Notifications() {
   const n = useQuery({ queryKey: ['notifications'], queryFn: () => api.get('/api/v1/pharmacies/me/notifications') })
   const prefs = useQuery({ queryKey: ['prefs'], queryFn: () => api.get('/api/v1/pharmacies/me/notification-preferences') })
   const save = useMutation({ mutationFn: (p: object) => api.put('/api/v1/pharmacies/me/notification-preferences', p), onSuccess: () => qc.invalidateQueries({ queryKey: ['prefs'] }) })
+  const readAll = useMutation({ mutationFn: () => api.post('/api/v1/pharmacies/me/notifications/read-all'), onSuccess: () => qc.invalidateQueries() })
   const LABEL: Record<string, string> = { stock_due: 'Weekly update due', stock_overdue: 'Overdue updates', import_failed: 'Failed imports', verification: 'Verification status', doc_expiry: 'Document expiry' }
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <Card title="Notifications" className="lg:col-span-2">
+      <Card title="Notifications" className="lg:col-span-2" actions={n.data?.some((x: any) => !x.read) && <Button variant="ghost" onClick={() => readAll.mutate()}>Mark all read</Button>}>
         {n.data?.length === 0 && <p className="text-sm text-gray-500">No notifications.</p>}
-        <ul className="divide-y divide-gray-100">{n.data?.map((x: any) => <li key={x.id} className="py-2 text-sm"><p className="font-semibold">{x.title}</p><p className="text-gray-600">{x.body}</p><p className="text-xs text-gray-400">{fmt(x.created_at)}</p></li>)}</ul>
+        <ul className="divide-y divide-gray-100">{n.data?.map((x: any) => <li key={x.id} className="flex gap-2 py-2 text-sm">{!x.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" aria-label="unread" />}<div><p className={x.read ? '' : 'font-semibold'}>{x.title} {x.kind === 'announcement' && <Badge tone="blue">from Dawayein</Badge>}</p><p className="text-gray-600">{x.body}</p><p className="text-xs text-gray-400">{fmt(x.created_at)}</p></div></li>)}</ul>
       </Card>
       <Card title="Preferences">
         {prefs.data && Object.keys(LABEL).map((k) => (
