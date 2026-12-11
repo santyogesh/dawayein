@@ -274,7 +274,8 @@ CREATE TABLE public.pharmacists (
     verified_at timestamp with time zone,
     deleted_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL
+    updated_at timestamp with time zone NOT NULL,
+    registration_valid_until date
 );
 
 

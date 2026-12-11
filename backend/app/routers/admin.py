@@ -122,6 +122,15 @@ def tenant_detail(tenant_id: uuid.UUID, db: Session = Depends(get_db)):
     }
 
 
+@router.get("/tenants/{tenant_id}/compliance")
+def tenant_compliance(tenant_id: uuid.UUID, db: Session = Depends(get_db)):
+    from ..services.compliance import checklist
+    t = db.get(Tenant, tenant_id)
+    if t is None:
+        raise HTTPException(404, detail={"code": "not_found", "message": "Tenant not found"})
+    return checklist(db, t)
+
+
 @router.patch("/tenants/{tenant_id}/status")
 def set_status(tenant_id: uuid.UUID, body: TenantStatusIn, request: Request,
                p: Principal = Depends(require_super_admin), db: Session = Depends(get_db)):
