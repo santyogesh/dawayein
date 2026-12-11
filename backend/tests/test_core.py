@@ -363,3 +363,24 @@ def test_regulatory_config_versioned(client):
                        json={"config": cfg, "change_note": "test change"}).json()["version"] == 2
     assert client.get("/api/v1/public/regulatory-config").json()["config"]["stock_update_interval_days"] == 14
     assert len(client.get("/api/v1/admin/regulatory-config/history", headers=ha).json()) == 2
+
+
+# ------------------------------------------------------------------ cron endpoints (Vercel Cron)
+def test_cron_endpoints_require_secret(client, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "cron_secret", "s3cret")
+    assert client.get("/api/v1/internal/cron/stock-reminders").status_code == 401
+    assert client.get("/api/v1/internal/cron/stock-reminders", headers={"Authorization": "Bearer nope"}).status_code == 401
+    r = client.get("/api/v1/internal/cron/stock-reminders", headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 200 and "reminders" in r.json()
+    assert client.get("/api/v1/internal/cron/push", headers={"Authorization": "Bearer s3cret"}).status_code == 200
+
+
+def test_reserved_slug_and_api_docs(client):
+    h = login(client, "9876500095")
+    r = client.post("/api/v1/pharmacies", headers=h, json={
+        "name": "Dashboard", "licence_number": "LIC-1", "licence_holder_name": "X Y",
+        "address_line": "Main Road, Atrauli", "district": "Aligarh", "phone": "9876500095"})
+    assert r.json()["slug"] == "dashboard-pharmacy"
+    assert client.get("/api/openapi.json").status_code == 200
+    assert client.get("/api/healthz").json() == {"status": "ok"}

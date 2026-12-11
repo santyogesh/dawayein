@@ -77,7 +77,7 @@ The full DDL is in `database/schema.sql`. Migrations are in `backend/alembic/ver
 
 ## API
 
-There are 57 routes, and the OpenAPI spec is in `docs/api/openapi.json`. The live docs are served at `/docs`.
+There are 57 routes, and the OpenAPI spec is in `docs/api/openapi.json`. The live docs are served at `/api/docs`.
 
 | Group | Endpoints |
 |---|---|

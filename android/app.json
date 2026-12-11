@@ -22,7 +22,7 @@
       "expo-secure-store"
     ],
     "extra": {
-      "apiBase": "https://api.dawayein.in",
+      "apiBase": "https://dawayein.in",
       "eas": { "projectId": "REPLACE_WITH_EAS_PROJECT_ID" }
     }
   }

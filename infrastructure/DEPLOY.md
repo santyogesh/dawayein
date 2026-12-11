@@ -37,12 +37,36 @@ Steps:
 - Also run `infrastructure/backup-postgres.sh` nightly to a separate bucket or account.
 - Rehearse a restore every month.
 
-## 3. Frontends (Vercel)
+## 3. Option B: everything on Vercel (one project, root `vercel.json`)
 
-- `public-web` → project root `public-web`, domain `dawayein.in`
-- `admin-web` → project root `admin-web`, domain `app.dawayein.in`
+One Vercel project and one domain, using Vercel Services:
 
-Both use `vercel.json` to rewrite `/api/*` to `https://api.dawayein.in`. Edit that file if your API host is different. Alternatively, set `VITE_API_BASE` and add the domain to CORS.
+| Path | Service | Notes |
+|---|---|---|
+| `/api/*` | `backend` (FastAPI, `backend/app/main.py`) | API, `/api/docs`, `/api/healthz`, cron endpoints |
+| `/dashboard/*` | `admin-web` (Vite, built with base `/dashboard/`) | owner + super-admin dashboard |
+| everything else | `public-web` (Vite) | `/` and `/<pharmacy-slug>` |
+
+No service bindings are needed: both frontends call the API from the browser on the same origin (`/api/...`).
+
+Required project environment variables:
+
+- `DAWAYEIN_ENV=production`, `DAWAYEIN_JWT_SECRET`
+- `DAWAYEIN_DATABASE_URL`: use a *pooled* Postgres URL (Neon or Supabase pooler, or RDS Proxy), because each function instance opens its own connections.
+- `DAWAYEIN_STORAGE_BACKEND=s3`, `DAWAYEIN_S3_BUCKET`, `DAWAYEIN_S3_ENDPOINT_URL` (R2/MinIO) plus `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. The function filesystem is read-only, so local storage is refused in production on Vercel.
+- `DAWAYEIN_PUBLIC_BASE_URL=https://dawayein.in` (the address the QR codes encode)
+- `DAWAYEIN_REDIS_URL` (optional; used for rate limiting. Without it, limits are per instance only.)
+- `CRON_SECRET`: Vercel Cron sends it as a Bearer token to `/api/v1/internal/cron/*`.
+
+Differences from the Docker setup:
+
+- **No Celery.** Vercel Cron calls the reminder and expiry jobs at 09:00 and 18:00 IST, and push notifications go out in the same call.
+- **Migrations don't run automatically.** Run `alembic upgrade head` against the production DB yourself (locally or from a CI job) before deploying a release that changes the schema.
+- **Request time limit.** Each request is capped at `maxDuration` 60 s, which is enough for a 20,000-row import.
+
+## 3b. Option A frontends only on Vercel
+
+If the backend runs elsewhere (section 1), delete the `backend` service and the `/api` rewrite from `vercel.json`. Then point `/api/(.*)` at your API host with a normal URL rewrite.
 
 Cloudflare: proxy DNS for `dawayein.in`. Public endpoints send `Cache-Control: max-age=60, stale-while-revalidate=300`.
 

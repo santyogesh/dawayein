@@ -4015,13 +4015,13 @@
                 }
             }
         },
-        "/healthz": {
+        "/api/healthz": {
             "get": {
                 "tags": [
                     "ops"
                 ],
                 "summary": "Healthz",
-                "operationId": "healthz_healthz_get",
+                "operationId": "healthz_api_healthz_get",
                 "responses": {
                     "200": {
                         "description": "Successful Response",

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "backend": {
+      "root": "backend",
+      "framework": "fastapi",
+      "entrypoint": "app.main:app",
+      "functions": {
+        "app/main.py": { "maxDuration": 60 }
+      }
+    },
+    "admin-web": {
+      "root": "admin-web",
+      "framework": "vite",
+      "outputDirectory": "dist",
+      "rewrites": [
+        { "source": "/dashboard/(.*)", "destination": "/dashboard/index.html" }
+      ]
+    },
+    "public-web": {
+      "root": "public-web",
+      "framework": "vite",
+      "outputDirectory": "dist",
+      "rewrites": [
+        { "source": "/(.*)", "destination": "/index.html" }
+      ]
+    }
+  },
+  "redirects": [
+    { "source": "/dashboard", "destination": "/dashboard/", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/dashboard/(.*)", "destination": { "service": "admin-web" } },
+    { "source": "/(.*)", "destination": { "service": "public-web" } }
+  ],
+  "crons": [
+    { "path": "/api/v1/internal/cron/stock-reminders", "schedule": "30 3,12 * * *" },
+    { "path": "/api/v1/internal/cron/document-expiry", "schedule": "0 4 * * *" }
+  ]
+}

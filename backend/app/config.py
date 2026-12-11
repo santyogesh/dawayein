@@ -1,5 +1,8 @@
 from functools import lru_cache
 
+import os
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,6 +38,8 @@ class Settings(BaseSettings):
     expo_push_url: str = "https://exp.host/--/api/v2/push/send"
 
     rate_limit_auth_per_minute: int = 10
+    # Vercel Cron sends "Authorization: Bearer $CRON_SECRET". Read without the DAWAYEIN_ prefix.
+    cron_secret: str = Field(default="", validation_alias="CRON_SECRET")
 
     @property
     def is_production(self) -> bool:
@@ -44,7 +49,13 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
+    if os.environ.get("VERCEL") and s.storage_backend == "local":
+        # Vercel functions have a read-only filesystem except /tmp, and /tmp is not shared or durable.
+        # Use DAWAYEIN_STORAGE_BACKEND=s3 for real deployments.
+        s.storage_local_dir = "/tmp/dawayein-uploads"
     if s.is_production:
         assert s.jwt_secret != "dev-only-insecure-secret-change-me-in-production", "Set DAWAYEIN_JWT_SECRET"
         s.dev_echo_otp = False
+        if os.environ.get("VERCEL"):
+            assert s.storage_backend == "s3", "On Vercel set DAWAYEIN_STORAGE_BACKEND=s3 (local disk is ephemeral)"
     return s

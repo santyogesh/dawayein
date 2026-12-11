@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store'
 import Constants from 'expo-constants'
 
 export const API_BASE: string =
-  process.env.EXPO_PUBLIC_API_BASE ?? (Constants.expoConfig?.extra as { apiBase?: string } | undefined)?.apiBase ?? 'https://api.dawayein.in'
+  process.env.EXPO_PUBLIC_API_BASE ?? (Constants.expoConfig?.extra as { apiBase?: string } | undefined)?.apiBase ?? 'https://dawayein.in'
 
 type Tokens = { access_token: string; refresh_token: string; user: { id: string; mobile: string; full_name: string | null; is_super_admin: boolean } }
 

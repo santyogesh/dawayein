@@ -11,7 +11,7 @@ from ..freshness import freshness
 from ..models import (DocumentStorage, Medicine, Notification, NotificationPreference, OperationalInventory,
                       Pharmacist, Pharmacy, PharmacyLicence, Subscription, Tenant, UserTenantRole)
 from ..regulatory import current_config
-from ..schemas import (SENSITIVE_PROFILE_FIELDS, LicenceIn, LicenceOut, PharmacistIn, PharmacistOut, PharmacyCreate,
+from ..schemas import (RESERVED_SLUGS, SENSITIVE_PROFILE_FIELDS, LicenceIn, LicenceOut, PharmacistIn, PharmacistOut, PharmacyCreate,
                        PharmacyUpdate)
 from ..services import qr
 from ..services.common import audit, slugify
@@ -62,6 +62,8 @@ def create_pharmacy(body: PharmacyCreate, request: Request, p: Principal = Depen
     if db.scalar(select(func.count()).select_from(UserTenantRole).where(UserTenantRole.user_id == p.user.id)) >= 5:
         raise HTTPException(400, detail={"code": "limit", "message": "Account pharmacy limit reached"})
     slug = body.slug or slugify(body.name)
+    if slug in RESERVED_SLUGS or len(slug) < 3:
+        slug = f"{slug}-pharmacy"
     if body.slug and db.scalar(select(Tenant.id).where(Tenant.slug == slug)):
         raise HTTPException(409, detail={"code": "slug_taken", "message": "That web address is taken"})
     slug = _unique_slug(db, slug)

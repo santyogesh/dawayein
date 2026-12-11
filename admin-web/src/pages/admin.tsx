@@ -29,7 +29,7 @@ export function AdminOverview() {
 }
 
 export function AdminTenants() {
-  const params = new URLSearchParams(location.search)
+  const params = new URLSearchParams(window.location.search)
   const [q, setQ] = useState('')
   const [status, setStatus] = useState(params.get('status') ?? '')
   const [from, setFrom] = useState('')
@@ -116,7 +116,7 @@ const FLAGS: Record<string, string> = {
 }
 
 export function AdminCompliance() {
-  const [flag, setFlag] = useState(new URLSearchParams(location.search).get('flag') ?? '')
+  const [flag, setFlag] = useState(new URLSearchParams(window.location.search).get('flag') ?? '')
   const c = useQuery({ queryKey: ['compliance', flag], queryFn: () => api.get(`/api/v1/admin/compliance/overview${flag ? `?flag=${flag}` : ''}`) })
   return (
     <div className="space-y-4">

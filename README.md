@@ -28,11 +28,11 @@ docker compose up -d db redis
 cd backend && pip install -r requirements-dev.txt
 alembic upgrade head
 python -m app.seed_demo --publish      # demo tenant "Sant Medical" + platform admin
-uvicorn app.main:app --reload          # http://localhost:8000/docs
+uvicorn app.main:app --reload          # http://localhost:8000/api/docs
 pytest -q                              # needs DB "dawayein_test"
 
 cd ../public-web && npm i && npm run dev   # http://localhost:5173/sant-medical
-cd ../admin-web  && npm i && npm run dev   # http://localhost:5174  (login 9000000001; OTP shown in dev)
+cd ../admin-web  && npm i && npm run dev   # http://localhost:5174/dashboard/  (login 9000000001; OTP shown in dev)
 cd ../android    && npm i && npx expo start
 ```
 

@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell, Building2, ClipboardCheck, FileUp, History, LayoutDashboard, LogOut, Package, Pill, QrCode, Settings,
   ShieldCheck, Upload,
@@ -21,6 +21,7 @@ function useAuth() {
 function Shell() {
   useAuth()
   const nav = useNavigate()
+  const loc = useLocation()
   const user = auth.user
   const mine = useQuery({ queryKey: ['mine'], queryFn: () => api.get('/api/v1/pharmacies/mine'), enabled: !!user })
   useEffect(() => {
@@ -64,7 +65,7 @@ function Shell() {
         </button>
       </aside>
       <main className="min-w-0 flex-1 p-4 md:p-8">
-        {mine.isSuccess && !hasTenant && !user.is_super_admin && location.pathname !== '/onboard' ? <Navigate to="/onboard" /> : <Outlet />}
+        {mine.isSuccess && !hasTenant && !user.is_super_admin && loc.pathname !== '/onboard' ? <Navigate to="/onboard" /> : <Outlet />}
       </main>
     </div>
   )
@@ -73,7 +74,7 @@ function Shell() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route element={<Shell />}>

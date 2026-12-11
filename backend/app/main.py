@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from .config import get_settings
-from .routers import admin, auth, inventory, pharmacy, public, publications
+from .routers import admin, auth, cron, inventory, pharmacy, public, publications
 from .security import verify_storage_signature
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -14,6 +14,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 app = FastAPI(
     title="Dawayein API",
     version="1.0.0",
+    # Everything the backend serves lives under /api so one public rewrite (/api/*) reaches it on Vercel.
+    docs_url="/api/docs",
+    redoc_url=None,
+    openapi_url="/api/openapi.json",
     description="Multi-tenant pharmacy listing platform for Uttar Pradesh. Public endpoints read only published "
                 "stock snapshots. Listing does not certify regulatory compliance.",
 )
@@ -47,11 +51,13 @@ async def validation_error(_: Request, exc: RequestValidationError):
                                    "fields": fields}}, status_code=422)
 
 
-for r in (auth.router, pharmacy.router, inventory.router, publications.router, public.router, admin.router):
+for r in (auth.router, pharmacy.router, inventory.router, publications.router, public.router, admin.router,
+          cron.router):
     app.include_router(r)
 
 
-@app.get("/healthz", tags=["ops"])
+@app.get("/healthz", tags=["ops"], include_in_schema=False)
+@app.get("/api/healthz", tags=["ops"])
 def healthz():
     return {"status": "ok"}
 
