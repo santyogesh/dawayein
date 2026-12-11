@@ -2,17 +2,17 @@
 
 ## Plans (yearly)
 
-| Plan | Price | Stock updates | Custom theme |
+| Plan | Price | Stock updates | Website design |
 |---|---|---|---|
-| Base | ₹1,000 / year | Weekly (one publication per 6 days) | No |
-| Premium | ₹3,000 / year | Daily (one publication per 20 hours) | Yes: colours, gradient header, banner line |
+| Base | ₹1,000 / year | Weekly (one publication per 6 days) | Classic Green template |
+| Premium | ₹3,000 / year | Daily (one publication per 20 hours) | Any of 10 templates (dashboard > Website design) |
 
 Defined in `backend/app/services/plans.py` and served at `GET /api/v1/public/plans`, so the pricing
 page (`/pricing`), the dashboard (`/dashboard/billing`) and payment amounts always agree.
 
 - A re-publish within 3 hours of the first publication of a cycle counts as a correction and is always allowed.
 - Trial, expired and unpaid pharmacies get Base features. Billing never hides a public page or stops the
-  weekly FSDA update; a lapsed Premium just loses daily updates and the custom theme.
+  weekly FSDA update; a lapsed Premium just loses daily updates and goes back to the Classic Green template (its pick is kept for when it renews).
 - Paying for the same plan before it ends adds a year to the current end date. Switching plan starts a new year from the payment date.
 
 ## Payments
@@ -35,4 +35,4 @@ once, including in older publications. Switching it on shows prices from each ph
 publication. It covers MRP for all pharmacies and PTR/PTC for hospital pharmacies.
 
 The public pricing page is the React app at `/pricing` (vercel.json routes it to public-web; every other
-`/<slug>` path is a server-rendered pharmacy page). Premium themes are applied to those server-rendered pages.
+`/<slug>` path is a server-rendered pharmacy page). Website templates (`backend/app/site_templates.py`) are applied to those server-rendered pages; `/<slug>?preview=<template>` shows any template for the dashboard picker.

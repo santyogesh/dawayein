@@ -40,11 +40,11 @@ PLANS: dict[str, dict] = {
         "name": "Premium",
         "price_inr": 3000,
         "period": "year",
-        "tagline": "Daily stock and your own colours",
+        "tagline": "Daily stock and a choice of website designs",
         "highlights": [
             "Everything in Base",
             "Daily stock updates",
-            "Custom theme for your public page (colours and banner text)",
+            "Choose from 10 website templates for your public page",
         ],
         "features": {
             "stock_update": "daily",

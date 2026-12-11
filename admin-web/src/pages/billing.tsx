@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, ExternalLink, Palette } from 'lucide-react'
 import { api, fmt } from '../api'
@@ -68,11 +68,12 @@ export function Billing() {
       )}
       <ErrorBox error={start.error} />
 
-      {x.features.custom_theme ? <ThemeEditor /> : (
-        <Card title={<span className="flex items-center gap-2"><Palette size={18} aria-hidden />Custom theme</span>}>
-          <p className="text-sm text-gray-600">Choose your own colours and a banner line for your public page with the Premium plan.</p>
-        </Card>
-      )}
+      <Card title={<span className="flex items-center gap-2"><Palette size={18} aria-hidden />Website design</span>}>
+        <p className="text-sm text-gray-600">
+          {x.features.custom_theme ? 'Your Premium plan lets you choose any of the 10 website templates.' : 'Premium lets you choose from 10 website templates. Base uses the Classic Green design.'}{' '}
+          <Link to="/website" className="font-semibold text-accent underline">Browse the templates</Link>
+        </p>
+      </Card>
 
       <Card title="Payment history">
         {x.payments.length === 0 ? <p className="text-sm text-gray-500">No payments yet.</p> : (
@@ -153,60 +154,6 @@ function Copyable({ text }: { text: string }) {
       onClick={() => { navigator.clipboard?.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500) }}>
       {text} {done ? <Check size={14} aria-label="Copied" /> : <Copy size={14} aria-label="Copy" />}
     </button>
-  )
-}
-
-type Theme = { primary: string; accent: string | null; header_style: 'solid' | 'gradient'; banner_text: string | null }
-const DEFAULT_THEME: Theme = { primary: '#0f7b5f', accent: '#1d4ed8', header_style: 'solid', banner_text: '' }
-
-function ThemeEditor() {
-  const qc = useQueryClient()
-  const me = useQuery({ queryKey: ['me'], queryFn: () => api.get('/api/v1/pharmacies/me') })
-  const [t, setT] = useState<Theme>(DEFAULT_THEME)
-  useEffect(() => { if (me.data?.theme) setT({ ...DEFAULT_THEME, ...me.data.theme }) }, [me.data])
-  const save = useMutation({
-    mutationFn: (body: Theme | null) => api.put('/api/v1/pharmacies/me/theme', body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
-  })
-  const header = t.header_style === 'gradient' ? `linear-gradient(135deg, ${t.primary}, ${t.accent ?? t.primary})` : t.primary
-  return (
-    <Card title={<span className="flex items-center gap-2"><Palette size={18} aria-hidden />Custom theme for your public page</span>}>
-      <div className="grid gap-5 md:grid-cols-2">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ ...t, banner_text: t.banner_text || null }) }}>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-sm font-medium text-gray-700">Main colour
-              <input type="color" value={t.primary} onChange={(e) => setT({ ...t, primary: e.target.value })} className="mt-1 block h-10 w-full rounded-lg border border-gray-300" />
-            </label>
-            <label className="text-sm font-medium text-gray-700">Accent colour
-              <input type="color" value={t.accent ?? '#1d4ed8'} onChange={(e) => setT({ ...t, accent: e.target.value })} className="mt-1 block h-10 w-full rounded-lg border border-gray-300" />
-            </label>
-          </div>
-          <label className="block text-sm font-medium text-gray-700">Header style
-            <select value={t.header_style} onChange={(e) => setT({ ...t, header_style: e.target.value as Theme['header_style'] })} className="mt-1 block min-h-10 w-full rounded-lg border border-gray-300 px-2">
-              <option value="solid">Solid colour</option><option value="gradient">Gradient</option>
-            </select>
-          </label>
-          <Field label="Banner line (optional)" value={t.banner_text ?? ''} maxLength={140} onChange={(e) => setT({ ...t, banner_text: e.target.value })}
-            hint="For example: Open 24 hours · Free home delivery within 3 km" />
-          <ErrorBox error={save.error} />
-          <div className="flex gap-2">
-            <Button disabled={save.isPending}>{save.isSuccess ? 'Saved' : 'Save theme'}</Button>
-            <Button type="button" variant="secondary" onClick={() => { setT(DEFAULT_THEME); save.mutate(null) }}>Use default</Button>
-          </div>
-        </form>
-        <div aria-label="Preview" className="overflow-hidden rounded-xl border border-gray-200">
-          <div className="p-4 text-white" style={{ background: header }}>
-            <p className="text-lg font-bold">{me.data?.name ?? 'Your pharmacy'}</p>
-            <p className="text-sm opacity-85">{me.data?.address_line}</p>
-            {t.banner_text && <p className="mt-2 rounded-lg bg-white/15 px-3 py-1.5 text-sm">{t.banner_text}</p>}
-          </div>
-          <div className="space-y-2 p-4 text-sm">
-            <span className="inline-block rounded-full px-2 py-0.5 text-xs font-medium text-white" style={{ background: t.primary }}>Available</span>
-            <p style={{ color: t.accent ?? undefined }} className="font-semibold">Search medicines</p>
-          </div>
-        </div>
-      </div>
-    </Card>
   )
 }
 

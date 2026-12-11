@@ -63,8 +63,10 @@ def test_manual_payment_activates_premium_and_unlocks_daily_and_theme(client, cl
     assert [p["price_inr"] for p in client.get("/api/v1/public/plans").json()] == [1000, 3000]
 
     # theme needs premium
-    theme = {"primary": "#7c3aed", "accent": "#db2777", "header_style": "gradient", "banner_text": "Open 24x7"}
+    theme = {"template": "lavender"}
     assert client.put("/api/v1/pharmacies/me/theme", headers=h, json=theme).status_code == 402
+    assert client.put("/api/v1/pharmacies/me/theme", headers=h, json={"template": "classic"}).status_code == 200
+    assert client.put("/api/v1/pharmacies/me/theme", headers=h, json={"template": "nope"}).status_code == 422
 
     pay = client.post("/api/v1/billing/checkout", headers=h, json={"plan": "premium"}).json()
     assert pay["amount_inr"] == 3000 and pay["status"] == "created" and pay["checkout"]["kind"] == "manual"
@@ -82,9 +84,10 @@ def test_manual_payment_activates_premium_and_unlocks_daily_and_theme(client, cl
     assert me["effective_plan"] == "premium" and me["state"] == "active"
     assert me["current_period_end"] == (date.today() + timedelta(days=364)).isoformat()
     assert client.put("/api/v1/pharmacies/me/theme", headers=h, json=theme).status_code == 200
-    assert client.get(f"/api/v1/public/pharmacies/{slug}").json()["theme"]["primary"] == "#7c3aed"
+    assert client.get(f"/api/v1/public/pharmacies/{slug}").json()["theme"] == {"template": "lavender"}
+    assert client.get("/api/v1/pharmacies/me", headers=h).json()["site_template"] == "lavender"
     page = client.get(f"/{slug}").text
-    assert "--g:#7c3aed" in page and "Open 24x7" in page
+    assert "--g:#7c3aed" in page and "Drug licence" in page
 
     add_med(client, h)
     assert publish(client, h).status_code == 201
@@ -95,7 +98,7 @@ def test_manual_payment_activates_premium_and_unlocks_daily_and_theme(client, cl
     with SessionLocal() as db:
         db.query(Subscription).one().current_period_end = date.today() - timedelta(days=1)
         db.commit()
-    assert client.get(f"/api/v1/public/pharmacies/{slug}").json()["theme"] is None
+    assert client.get(f"/api/v1/public/pharmacies/{slug}").json()["theme"] == {"template": "classic"}
     assert "#7c3aed" not in client.get(f"/{slug}").text
     assert client.get("/api/v1/billing/me", headers=h).json()["state"] == "expired"
 

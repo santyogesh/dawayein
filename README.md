@@ -2,7 +2,7 @@
 
 Multi-tenant SaaS for retail medical stores in Uttar Pradesh. Every pharmacy gets:
 
-- a server-rendered public website (`dawayein.in/<slug>`, with `/stock`, `/updates` and `/counter` pages) showing its drug licence, registered pharmacist, premises and a **weekly-published medicine stock list**. Medicine prices are hidden by default (`public_prices_enabled` in the regulatory config)
+- a server-rendered public website (`dawayein.in/<slug>` and `/<slug>/stock`) showing its drug licence, registered pharmacist, premises and its **current medicine stock list**, in one of 10 website templates (Premium; Base uses the default). Medicine prices are hidden by default (`public_prices_enabled` in the regulatory config)
 - a permanent counter QR code
 - an Android app and web dashboard to manage it all
 

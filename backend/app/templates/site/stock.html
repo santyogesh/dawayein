@@ -8,6 +8,7 @@ Published {{ view_pub.published_at | ist }}. This is not the current list. <a hr
 {% if view_pub %}
 <form class="f" method="get" action="{{ base }}/stock" role="search">
   {% if v %}<input type="hidden" name="v" value="{{ v }}">{% endif %}
+  {% if preview %}<input type="hidden" name="preview" value="{{ preview }}">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="Search medicine, generic name or company" aria-label="Search medicines">
   <select name="availability" aria-label="Availability">
     <option value="">All</option>
@@ -39,7 +40,7 @@ Published {{ view_pub.published_at | ist }}. This is not the current list. <a hr
 </tbody></table></div>
 {% if pages > 1 %}
 <nav class="pager" aria-label="Pages">
-{% set qs = ('&q=' ~ q|urlencode if q) ~ ('&availability=' ~ availability if availability) ~ ('&v=' ~ v if v) %}
+{% set qs = ('&q=' ~ q|urlencode if q) ~ ('&availability=' ~ availability if availability) ~ ('&v=' ~ v if v) ~ ('&preview=' ~ preview if preview) %}
 {% if page > 1 %}<a class="btn alt" href="{{ base }}/stock?page={{ page - 1 }}{{ qs }}">Previous</a>{% endif %}
 <span>Page {{ page }} of {{ pages }}</span>
 {% if page < pages %}<a class="btn alt" href="{{ base }}/stock?page={{ page + 1 }}{{ qs }}">Next</a>{% endif %}

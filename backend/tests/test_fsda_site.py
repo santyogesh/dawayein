@@ -27,7 +27,7 @@ def test_disclosure_page_shows_every_reported_field(client):
     assert "<script" not in html  # works without JavaScript
 
 
-def test_stock_pages_csv_history_and_counter(client):
+def test_stock_pages_csv_and_removed_pages(client):
     h, slug = onboard(client, "9876509002", "Kappa Medical")
     add_med(client, h, name="Dolo 650", generic_name="Paracetamol")
     publish(client, h)
@@ -43,10 +43,11 @@ def test_stock_pages_csv_history_and_counter(client):
     assert client.get(f"/{slug}/stock?v=9").status_code == 404
     csv = client.get(f"/{slug}/stock.csv")
     assert csv.headers["content-type"].startswith("text/csv") and "Azithral 500" in csv.text and "33.60" not in csv.text
-    u = client.get(f"/{slug}/updates").text
-    assert "Weekly stock updates" in u and f"/{slug}/stock.csv?v=1" in u
-    c = client.get(f"/{slug}/counter").text
-    assert "<svg" in c and slug in c
+    # the update history and QR poster pages are no longer part of the public site
+    assert client.get(f"/{slug}/updates").status_code == 404
+    assert client.get(f"/{slug}/counter").status_code == 404
+    home = client.get(f"/{slug}").text
+    assert f"/{slug}/updates" not in home and f"/{slug}/counter" not in home
     assert client.get(f"/{slug}/qr.png").content.startswith(b"\x89PNG")
     assert client.get(f"/{slug}/qr.svg").headers["content-type"].startswith("image/svg")
     assert slug in client.get("/sitemap.xml").text
@@ -59,7 +60,7 @@ def test_site_hides_private_data_and_unlisted_pharmacies(client):
     client.put(f"/api/v1/inventory/{m['id']}/batches", headers=h, json={
         "batch_number": "SECRETBATCH", "quantity": 5, "purchase_price": "12.34", "supplier_name": "Hidden Supplier"})
     publish(client, h)
-    body = "".join(client.get(f"/{slug}{p}").text for p in ("", "/stock", "/stock.csv", "/updates", "/counter"))
+    body = "".join(client.get(f"/{slug}{p}").text for p in ("", "/stock", "/stock.csv"))
     for secret in ("SECRETBATCH", "12.34", "Hidden Supplier", "20.00"):
         assert secret not in body
     _, pending = onboard(client, "9876509004", "Mu", active=False)
@@ -112,3 +113,26 @@ def test_prices_follow_switch_on_site(client):
                 json={"config": {**cfg, "public_prices_enabled": False}, "change_note": "prices off"})
     s = client.get(f"/{slug}/stock").text
     assert "21.50" not in s and "33.60" not in s  # switching off hides already-published prices
+
+
+def test_ten_website_templates_render_and_preview(client):
+    from app.site_templates import TEMPLATES
+    cat = client.get("/api/v1/public/site-templates").json()
+    assert len(cat) == 10 and len({t["id"] for t in cat}) == 10 and [t["id"] for t in cat if t["default"]] == ["classic"]
+    h, slug = onboard(client, "9876509010", "Template Medical")
+    add_med(client, h, name="Dolo 650")
+    publish(client, h)
+    plain = client.get(f"/{slug}")
+    assert plain.headers["x-frame-options"] == "DENY" and "Template preview" not in plain.text
+    for tid, t in TEMPLATES.items():
+        for path in ("", "/stock"):
+            r = client.get(f"/{slug}{path}?preview={tid}")
+            assert r.status_code == 200, (tid, path)
+            assert r.headers["x-frame-options"] == "SAMEORIGIN" and r.headers["cache-control"] == "no-store"
+            assert 'name="robots" content="noindex"' in r.text and t["name"] in r.text
+            assert "Drug licence" in r.text or "Dolo 650" in r.text
+            assert f"/{slug}/stock?preview={tid}" in r.text  # navigation keeps the preview
+            assert "&#34;" not in r.text.split("</style>")[0]  # CSS not HTML-escaped
+    # an unknown preview value is ignored
+    r = client.get(f"/{slug}?preview=<script>")
+    assert r.status_code == 200 and "<script>" not in r.text and r.headers["x-frame-options"] == "DENY"

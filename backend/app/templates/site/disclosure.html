@@ -55,7 +55,7 @@
   <h2 id="stk">Medicine stock <span class="hi">· दवाओं का स्टॉक</span></h2>
   {% if pub %}
   <p>{{ pub.available_count }} of {{ pub.item_count }} medicines in stock as of {{ pub.published_at | ist }}.</p>
-  <p><a class="btn" href="{{ base }}/stock">See the stock list</a> <a class="btn alt" href="{{ base }}/updates">Update history</a></p>
+  <p><a class="btn" href="{{ base }}/stock{{ pq }}">See the stock list</a></p>
   {% else %}<p>The pharmacy has not published a stock list yet.</p>{% endif %}
 </section>
 <section class="card" aria-labelledby="decl">

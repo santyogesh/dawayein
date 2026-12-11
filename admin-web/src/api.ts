@@ -1,5 +1,5 @@
 /** Authenticated API client shared by all dashboard pages. Tokens live in memory + sessionStorage only. */
-const BASE = import.meta.env.VITE_API_BASE ?? ''
+export const BASE = import.meta.env.VITE_API_BASE ?? ''
 
 export type User = { id: string; mobile: string; full_name: string | null; is_super_admin: boolean }
 type Tokens = { access_token: string; refresh_token: string; user: User }
